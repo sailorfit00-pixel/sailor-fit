@@ -48,7 +48,7 @@ const senzaSport = (R) => !(R.sport || []).length || (R.sport || []).includes(QZ
 const QZ = [
   // la prima schermata per chi apre l'app per la prima volta: benvenuto, «Iniziamo» e il ripristino del backup (rifacendo il questionario dal Profilo non c'è)
   { k: "intro", t: "intro", e: "🌙", q: "Benvenuta/o!", salta: () => !!(qz && qz.rifai) },
-  { k: "nome", t: "t", e: "👋", q: "Come ti chiami?", ph: "Il tuo nome", opz: 1, nota: "Facoltativo." },
+  { k: "nome", t: "t", e: "👋", q: "Come ti chiami?", ph: "Il tuo nome", opz: 1, salta: () => true },   // 30/11: si scrive nel Profilo → App
   { k: "sesso", t: "u", e: "🙋", q: "Sei…", o: [["Donna", "👩", "donna"], ["Uomo", "👨", "uomo"]] },
   { k: "eta", t: "n", e: "🎂", q: "Quanti anni hai?", un: "anni", ph: "34", min: 10, max: 100 },
   { k: "altezza", t: "n", e: "📏", q: "Quanto sei alta/o?", un: "cm", ph: "168", min: 100, max: 230 },
@@ -64,13 +64,13 @@ const QZ = [
   // per ora non si chiede: gli allenamenti si distribuiscono poi nella settimana (Settimana / I miei dati). Il codice resta per quando tornerà
   { k: "settimana", t: "settimana", e: "🗓️", q: "Cosa fai ogni giorno?", salta: () => true,
     nota: "Se in un giorno fai due allenamenti (es. equitazione e sala pesi), tocca tutti e due." },
-  { k: "durate", t: "durate", e: "⏱️", q: "Quanto dura di solito ogni allenamento?", salta: senzaSport,
+  { k: "durate", t: "durate", e: "⏱️", q: "Quanto dura di solito ogni allenamento?", salta: () => true,   // 30/11: durate di base (si cambiano in I miei dati → Sport)
     nota: "Più o meno: serve a calcolare quanto consumi. Se un giorno è diverso (es. un'uscita lunga), lo cambi in Oggi toccando lo sport del giorno." },
   { k: "oraAllen", t: "ora", e: "🕒", q: "Quando ti alleni, di solito?", salta: (R) => senzaSport(R) || !qzSportConOra(R).length,   // solo camminate: non cambiano i pasti, l'ora non serve
     nota: "Basta il momento della giornata: serve ad adattare i pasti prima e dopo l'allenamento." },
   { k: "pasti", t: "m", e: "🍽️", q: "Quali pasti fai ogni giorno?", o: QZ_PASTI, req: 1, altro: "pastoAltro", altroPh: "Altro, dopo cena (es. spuntino serale)",
     nota: "Se dopo cena mangi qualcosa (uno yogurt, una tisana con biscotti…), scrivilo sopra: diventa un pasto in più, con il suo orario." },
-  { k: "orari", t: "orari", e: "⏰", q: "A che ora mangi, più o meno?", salta: (R) => !(R.pasti || []).length,   // pasti saltati: valgono gli orari di base
+  { k: "orari", t: "orari", e: "⏰", q: "A che ora mangi, più o meno?", salta: () => true,   // 30/11: orari di base (Profilo)   // pasti saltati: valgono gli orari di base
     nota: "Servono a sapere qual è il prossimo pasto e quando un pasto è passato." },
   { k: "dieta", salta: (R) => !qzVuoleProposte(R), t: "u", e: "🥗", q: "Segui un'alimentazione particolare?", o: QZ_DIETA, opz: 1, altro: "dietaAltri", altroPh: "Altro (es. senza zucchero)",
     nota: "Se no, vai avanti. Se scrivi «senza zucchero», i piatti con lo zucchero non ti vengono proposti. Diete come la chetogenica l'app non le segue: scrivi i cibi che eviti." },
@@ -81,8 +81,8 @@ const QZ = [
     nota: "Le ricette con questi alimenti non ti verranno proposte. L'app riconosce gli alimenti dal nome e può sbagliare: controlla sempre gli ingredienti." },
   { k: "nonMangio", salta: (R) => !qzVuoleProposte(R), t: "m", e: "🚫", q: "C'è qualcosa che non mangi proprio?", o: [["Niente, mangio tutto", "👍", QZ_NESSUNO]].concat(NON_MANGIO.map(([v, l, e]) => [l, e, v])), excl: QZ_NESSUNO,
     altro: "nonMangioAltri", altroPh: "Altro cibo (es. kiwi)" },
-  { k: "colore", t: "colore", e: "🎨", q: "Scegli il colore della tua app" },
-  { k: "nomeApp", t: "nomeApp", e: "✏️", q: "Come vuoi chiamare la tua app?" },
+  { k: "colore", t: "colore", e: "🎨", q: "Scegli il colore della tua app", salta: () => true },   // 30/11: Profilo → App
+  { k: "nomeApp", t: "nomeApp", e: "✏️", q: "Come vuoi chiamare la tua app?", salta: () => true },
   { k: "fine", t: "riepilogo", e: "🎉", q: "Ecco il tuo punto di partenza" },
 ];
 
@@ -211,7 +211,7 @@ function qzRender() {
     h += `<div class="qz-intro">
       <img class="qz-intro-ico" src="apple-touch-icon.png" alt="">
       <h2 class="qz-intro-t">Ti diamo il benvenuto in ${nome}</h2>
-      <p class="qz-intro-p">Qualche domanda veloce (circa 2 minuti) e calcoliamo calorie, proteine, carboidrati e grassi su misura per te.</p>
+      <p class="qz-intro-p">Qualche domanda veloce (circa un minuto) e calcoliamo calorie, proteine, carboidrati e grassi su misura per te.</p>
       <p class="qz-pic">Potrai cambiare tutto quando vuoi dal Profilo.</p>
     </div>`;
   } else if (q.t === "t" || q.t === "n") {
@@ -234,7 +234,7 @@ function qzRender() {
     if (q.t === "m") h += `<p class="qz-pic">Puoi sceglierne più di uno</p>`;
   } else if (q.t === "ora") {   // una sola scelta per tutti gli sport (prima, con più sport, una riga per sport: pagina troppo piena); quella di ogni sport si cambia in I miei dati → Sport
     const f = qzFasciaDi(v);
-    h += `<p class="qz-perche">${esc(q.nota)}</p><div class="qz-sc">${QZ_ORA_ALLEN.map(([l, e, q, h0]) => `<button class="qz-b ${f === h0 ? "on" : ""}" data-qz-fascia="${h0}"><span class="qz-e">${e}</span><span>${l}<small class="qz-sub">${q}</small></span></button>`).join("")}</div>`;
+    h += `<div class="qz-sc">${QZ_ORA_ALLEN.map(([l, e, q, h0]) => `<button class="qz-b ${f === h0 ? "on" : ""}" data-qz-fascia="${h0}"><span class="qz-e">${e}</span><span>${l}<small class="qz-sub">${q}</small></span></button>`).join("")}</div>`;
   } else if (q.t === "durate") {
     qzDuratePronte();
     h += `<div class="qz-orari">${(R.sport || []).filter(x => x !== QZ_NESSUNO).map(x => { const o = qzSportInfo(x), km = x === "corsa";
@@ -264,7 +264,7 @@ function qzRender() {
       <p class="qz-pic">${senzaSport(R) ? "" : "Nei giorni di allenamento un po' di più, in base allo sport. "}Sono stime da cui partire: potrai cambiare tutto nel Profilo.</p>
       ${qz.rifai ? `<p class="qz-pic">Il diario non cambia. Si aggiornano profilo, settimana tipo, orari e cibi esclusi.</p>` : ""}</div>`;
   }
-  if (q.nota && q.t !== "ora") h += `<p class="qz-pic">${esc(q.nota)}</p>`;
+  // 30/11: niente spiegazioni sotto le domande (troppe parole innervosiscono)
   if (q.t === "intro") h += `<button class="btn-link qz-backup" data-azione="ripristina">Hai già usato l'app? Ripristina un backup ›</button>`;
   const ultimo = q.t === "riepilogo";
   h += `<div class="qz-foot"><button class="btn block" id="qz-avanti" ${qzValido(q) ? "" : "disabled"}>${ultimo ? (qz.rifai ? "✓ Inizia" : "Avanti →") : q.t === "intro" ? "Iniziamo →" : qzFacoltativo(q) && qzVuoto(q) && !(q.altro && String(R[q.altro] || "").trim()) ? "Salta →" : "Avanti →"}</button>${qzDopoPeso(q) || q.k === "obiettivo" ? `<button class="btn-link qz-salta-tutto" id="qz-salta-tutto" ${qzValido(q) ? "" : "disabled"}>${qz.rifai ? "Salta il resto e salva ›" : "Salta il resto e inizia ›"}</button>` : ""}</div>`;
@@ -345,7 +345,7 @@ document.addEventListener("click", (e) => {
   const ob = e.target.closest("[data-qz-o]");
   if (ob) {
     const val = q.o[+ob.dataset.qzO][2];
-    if (q.t === "u") { if (qz.R[q.k] === val) delete qz.R[q.k]; else qz.R[q.k] = val; }   // un secondo tocco toglie la scelta
+    if (q.t === "u") { if (qz.R[q.k] === val) delete qz.R[q.k]; else { qz.R[q.k] = val; qzSalva(); qzRender(); qzAvantiDopo(); return; } }   // un secondo tocco toglie la scelta; una scelta: si va avanti da soli
     else {
       let cur = (qz.R[q.k] || []).slice(); const p = cur.indexOf(val);
       if (q.excl && val === q.excl) cur = p > -1 ? [] : [val];
@@ -364,7 +364,7 @@ document.addEventListener("click", (e) => {
   const fs = e.target.closest("[data-qz-fasciasport]");   // il momento di uno sport (più sport)
   if (fs) { const [x, h0] = fs.dataset.qzFasciasport.split("|"), os = qz.R.oreSport = qz.R.oreSport || {}; os[x] = +h0; qz.R.oraAllen = Math.min(...Object.values(os)); qzSalva(); qzRender(); return; }
   const fa = e.target.closest("[data-qz-fascia]");   // fascia oraria: compila l'ora con un tocco
-  if (fa) { qz.R.oraAllen = +fa.dataset.qzFascia; qzSalva(); qzRender(); return; }
+  if (fa) { qz.R.oraAllen = +fa.dataset.qzFascia; qzSalva(); qzRender(); qzAvantiDopo(); return; }
   const col = e.target.closest("[data-qz-colore]");
   if (col) { qz.R.colore = col.dataset.qzColore; if (window.applicaColore) window.applicaColore(qz.R.colore); qzSalva(); qzRender(); return; }   // il colore si vede subito
   const ic = e.target.closest("[data-qz-icona]");
@@ -381,6 +381,9 @@ function qzAggiungiSport() {
   qzSalva(); qzRender();
   const sh = document.querySelector(".modal-sheet"); if (sh) sh.scrollTop = sh.scrollHeight;   // si vede subito la domanda sulla fatica
 }
+// domande a scelta singola (donna/uomo, la giornata, quando ti alleni…): toccata la risposta si va avanti da soli, dopo un attimo per vederla scelta.
+// Le domande a scelta multipla (obiettivi, sport, pasti, allergie…) restano con «Avanti»
+function qzAvantiDopo() { const st = qz.step; setTimeout(() => { if (qz && qz.step === st && document.getElementById("qz")) qzAvanti(); }, 280); }
 function qzAvanti() {
   const q = QZ[qz.step]; if (!qzValido(q)) return;
   if (q.t === "riepilogo") { qzFine(); return; }
