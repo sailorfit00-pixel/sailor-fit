@@ -1470,7 +1470,9 @@ function completaProteine(data, slot) {
 // si ritoccano di poco le dosi (carboidrati e grassi mai oltre l'obiettivo, proteine prima di tutto); i piatti restano gli stessi
 function ingrandisciGiorno(data, slot, largo) {   // largo: «Compila» può alzare di più i carboidrati di pranzo e cena quando ne mancano tanti (es. senza glutine)
   const A = window.ALIMENTI || {}, PZ = window.PESO_PZ || {};
-  const ok = () => { const m = mancaData(data); return m.grassi >= 0 && m.carboidrati >= 0 && m.kcal >= -KCAL_EXTRA; };
+  // grassi: se le ricette li hanno già portati un po' sopra, riso, pane e frutta possono aggiungerne al massimo 1,5 g (prima si bloccava tutto e mancavano i carboidrati)
+  const gMin = Math.min(0, mancaData(data).grassi) - 1.5;
+  const ok = () => { const m = mancaData(data); return m.grassi >= gMin && m.carboidrati >= 0 && m.kcal >= -KCAL_EXTRA; };
   const orig = new Map(), bloccati = new Set(), fCarbo = Math.max(1, Math.min(1.5, targetData(data).kcal / 2200));   // chi mangia 3000 kcal: porzioni di riso e pane più grandi
   for (let giro = 0; giro < 90; giro++) {
     const m = mancaData(data);
@@ -1527,10 +1529,10 @@ function arrotondaPezzi(data, slot) {
 }
 // Proteine molto sopra l'obiettivo e carboidrati che mancano (es. chi mette massa): la fonte magra di proteine cala un po'
 // (mai sotto il 60% e mai sotto 60 g), così c'è posto per riso, pane, patate
-function riduciProteineInEccesso(data, slot) {
+function riduciProteineInEccesso(data, slot, soglia = 0.15) {
   const A = window.ALIMENTI || {}, T = targetData(data), orig = new Map();
   for (let giro = 0; giro < 40; giro++) {
-    const m = mancaData(data); if (-m.proteine <= T.proteine * 0.15 || (m.carboidrati <= 15 && m.grassi <= 6)) return;   // proteine molto sopra e mancano carboidrati o grassi: si fa posto
+    const m = mancaData(data); if (-m.proteine <= T.proteine * soglia || (m.carboidrati <= 15 && m.grassi <= 6)) return;   // proteine molto sopra e mancano carboidrati o grassi: si fa posto
     const g = giornoDiario(data); let fatto = false;
     for (const [pi, p] of g.pasti.entries()) { if (!(slot.has(p.pasto) && p.auto) || pastoPassato(data, p.pasto)) continue;
       for (const [ii, i] of (p.ingredienti || []).entries()) { const a = A[i.nome], k = pi + "|" + ii;
@@ -1541,6 +1543,25 @@ function riduciProteineInEccesso(data, slot) {
       if (fatto) break; }
     if (!fatto) return;
     scriviGiorno(data, g);
+  }
+}
+// Alla fine della compilazione le calorie tornano ma mancano carboidrati, perché proteine e grassi sono sopra (ricette molto proteiche, olio abbondante):
+// cala un po' la fonte magra di proteine (fino all'obiettivo + 8%) e l'olio (mai sotto 5 g), poi crescono riso, pane, patate o frutta
+function riequilibraCarboidrati(data, slot) {
+  const T = targetData(data);
+  for (let giro = 0; giro < 2; giro++) {
+    const m = mancaData(data);
+    if (m.carboidrati <= Math.max(10, T.carboidrati * 0.03) || (-m.proteine <= T.proteine * 0.08 && -m.grassi <= 2)) return;
+    const prima = JSON.stringify(giornoDiario(data));
+    riduciProteineInEccesso(data, slot, 0.08);
+    for (let k = 0; k < 6; k++) {   // olio in più: giù di 2 g alla volta
+      const mm = mancaData(data); if (-mm.grassi <= 1) break;
+      const g = giornoDiario(data), p = g.pasti.find(x => slot.has(x.pasto) && x.auto && !pastoPassato(data, x.pasto) && (x.ingredienti || []).some(i => i.nome === "Olio EVO" && i.qta > 5));
+      if (!p) break;
+      const o = p.ingredienti.find(i => i.nome === "Olio EVO" && i.qta > 5); o.qta = Math.max(5, o.qta - 2); aggiornaMacro(p); scriviGiorno(data, g);
+    }
+    ingrandisciGiorno(data, slot, true); aggiungiContorno(data, slot);
+    if (JSON.stringify(giornoDiario(data)) === prima) return;
   }
 }
 // Mancano ancora grassi dopo aver ritoccato le dosi: un filo d'olio a pranzo o a cena (se non lo escludi), senza sforare
@@ -1583,12 +1604,12 @@ function aggiungiContorno(data, slot) {
     const scelta = lista.find(([n]) => A[n] && !(typeof alimentoEscluso === "function" && alimentoEscluso(n)) && !(p.ingredienti || []).some(i => i.nome === n) && (p.pasto !== "sera" || adattoSera(n))); if (!scelta) return;
     const [nome, max] = scelta, a = A[nome], idx = tipo === "carbo" ? 2 : 1, manca = tipo === "carbo" ? m.carboidrati : m.proteine;
     let gr = Math.min(max, Math.floor(manca / (a[idx] / 100) / 10) * 10, Math.floor(m.kcal / (a[0] / 100) / 10) * 10, Math.floor(spazio(p) / (a[0] / 100) / 10) * 10);
-    const copia = JSON.parse(JSON.stringify(g));
+    const copia = JSON.parse(JSON.stringify(g)), gMin = Math.min(-3, m.grassi - 1.5);   // grassi già sopra (dalle ricette): il contorno ne aggiunge al massimo 1,5 g
     const minimo = Math.max(30, (window.PESO_PZ || {})[nome] || 0);   // almeno un pezzo intero (niente «30 g di uova»)
     for (; gr >= minimo; gr -= 10) {   // la dose più grande che sta nei limiti
       const gg = JSON.parse(JSON.stringify(copia)), pp = gg.pasti[g.pasti.indexOf(p)];
       pp.ingredienti.push({ nome, qta: gr, unita: "g", lock: true }); aggiornaMacro(pp); scriviGiorno(data, gg);
-      const d = mancaData(data); if (d.grassi >= -3 && d.carboidrati >= 0 && d.kcal >= -KCAL_EXTRA) break;   // i pochi grassi di riso o pane (al massimo 3 g) non contano
+      const d = mancaData(data); if (d.grassi >= gMin && d.carboidrati >= 0 && d.kcal >= -KCAL_EXTRA) break;   // i pochi grassi di riso o pane (al massimo 3 g) non contano
       scriviGiorno(data, copia);
     }
     if (gr < minimo) return;
@@ -1696,7 +1717,7 @@ function pianificaSettimanaVera(dataRif, soloData, opz = {}) {   // soloData: co
   });
   Object.entries(aggiunti).forEach(([d, set]) => {
     rifinisciGiorno(d, set); completaProteine(d, set); rifinisciGiorno(d, set);
-    riduciProteineInEccesso(d, set); aggiungiCondimento(d, set); ingrandisciGiorno(d, set, true); aggiungiCondimento(d, set); aggiungiContorno(d, set); arrotondaPezzi(d, set);   // l'olio prima: se mancano i grassi, le kcal libere non finiscono tutte in pane e riso   // ancora sotto l'obiettivo (es. pochi grassi o pochi carboidrati): dosi un po' più grandi e un filo d'olio
+    riduciProteineInEccesso(d, set); aggiungiCondimento(d, set); ingrandisciGiorno(d, set, true); aggiungiCondimento(d, set); aggiungiContorno(d, set); { const m1 = mancaData(d); if (opz.stretto || !(m1.grassi < 0 || m1.carboidrati < 0)) riequilibraCarboidrati(d, set); } arrotondaPezzi(d, set);   // il riequilibrio solo se il giorno resta (se va rifatto, lo fa il giro rigoroso)   // l'olio prima: se mancano i grassi, le kcal libere non finiscono tutte in pane e riso   // ancora sotto l'obiettivo (es. pochi grassi o pochi carboidrati): dosi un po' più grandi e un filo d'olio
     const m = mancaData(d);
     if (!opz.stretto && (m.grassi < 0 || m.carboidrati < 0)) {   // il ritocco non è bastato: quei pasti si rifanno con la scelta più rigorosa
       const g = giornoDiario(d); g.pasti = g.pasti.filter(p => !(set.has(p.pasto) && p.auto)); scriviGiorno(d, g);
