@@ -1507,13 +1507,14 @@ function ingrandisciGiorno(data, slot, largo) {   // largo: «Compila» può alz
 // non «1,6 banane». Si arrotonda al mezzo pezzo più vicino; se il giorno poi sfora grassi o carboidrati, quella riga torna com'era
 function arrotondaPezzi(data, slot) {
   const PZ = window.PESO_PZ || {};
-  const aPezzi = (n) => PZ[n] >= 60 && (!window.pzPredefinito || window.pzPredefinito(n));   // banana, mela, pera…: si leggono a pezzi
+  const aPezzi = (n) => (PZ[n] >= 60 || n === "Uova") && (!window.pzPredefinito || window.pzPredefinito(n));   // banana, mela, pera…, uova: si leggono a pezzi
   const g0 = giornoDiario(data); let cambiato = false;
   g0.pasti.forEach((p, pi) => { if (!(slot.has(p.pasto) && p.auto) || pastoPassato(data, p.pasto)) return;
     (p.ingredienti || []).forEach((ing, ii) => {
       const pz = PZ[ing.nome]; if (!aPezzi(ing.nome) || ing.unita !== "g" || !(ing.qta > 0)) return;
-      const n = ing.qta / pz, giu = Math.max(0.5, Math.floor(n * 2) / 2), su = Math.ceil(n * 2) / 2;
-      if (Math.abs(n - Math.round(n * 2) / 2) < 0.02) return;   // già intero o mezzo
+      const mz = ing.nome === "Uova" ? 1 : 2;   // le uova intere, la frutta anche a mezzi
+      const n = ing.qta / pz, giu = Math.max(1 / mz, Math.floor(n * mz) / mz), su = Math.ceil(n * mz) / mz;
+      if (Math.abs(n - Math.round(n * mz) / mz) < 0.02) return;   // già intero (o mezzo)
       // prima il mezzo pezzo più vicino; se all'insù la giornata sfora, all'ingiù (quello che manca lo recupera il resto del pasto)
       const prove = (n - giu <= su - n ? [giu, su] : [su, giu]);
       for (const c of prove) {
