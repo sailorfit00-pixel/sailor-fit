@@ -142,6 +142,34 @@ function fermaFotocamera() {
   const v = document.getElementById("scan-video");
   if (v && v.srcObject) { v.srcObject.getTracks().forEach(t => t.stop()); v.srcObject = null; }
 }
+// Lettura dal vivo, veloce: circa 8 prove al secondo, solo sul riquadro del mirino (rimpicciolito) e solo sui codici dei prodotti
+// (EAN, UPC, Code 128). Col lettore del telefono se c'è (Android), altrimenti ZXing, dritta e girata (codici in verticale)
+const FORMATI_PRODOTTO = ["ean_13", "ean_8", "upc_a", "upc_e", "code_128"];
+let _lettoreVivo = null, _rilevatore;
+function lettoreVivo() {
+  if (_lettoreVivo) return _lettoreVivo;
+  const F = ZXingBrowser.BarcodeFormat;
+  return _lettoreVivo = new ZXingBrowser.BrowserMultiFormatOneDReader(new Map([[2, [F.EAN_13, F.EAN_8, F.UPC_A, F.UPC_E, F.CODE_128]]]));
+}
+async function rilevatoreTelefono() {
+  if (_rilevatore !== undefined) return _rilevatore;
+  _rilevatore = null;
+  try { if ("BarcodeDetector" in window) { const ok = (await BarcodeDetector.getSupportedFormats()).filter(f => FORMATI_PRODOTTO.includes(f)); if (ok.length) _rilevatore = new BarcodeDetector({ formats: ok }); } } catch (e) {}
+  return _rilevatore;
+}
+// il riquadro che vedi: il quadrato al centro del video, con un po' di margine attorno al mirino. Non si rimpicciolisce (i codici piccoli diventerebbero illeggibili)
+function riquadroMirino(v) {
+  const w = v.videoWidth, h = v.videoHeight, lato = Math.min(w, h) * 0.92, k = Math.min(1, 1200 / lato), c = document.createElement("canvas");
+  c.width = c.height = Math.round(lato * k);
+  c.getContext("2d").drawImage(v, (w - lato) / 2, (h - lato) / 2, lato, lato, 0, 0, c.width, c.height);
+  return c;
+}
+async function provaRiquadro(canvas) {
+  const r = await rilevatoreTelefono();
+  if (r) { try { const x = await r.detect(canvas); if (x && x[0] && x[0].rawValue) return x[0].rawValue; } catch (e) {} return null; }
+  for (const c of [canvas, ruotaCanvas(canvas, 90)]) { try { const x = lettoreVivo().decodeFromCanvas(c); if (x) return x.getText(); } catch (e) { /* niente codice in questa prova */ } }
+  return null;
+}
 async function avviaScansione() {
   const c = liberoCtx; if (!c) return;
   c.scansione = { stato: "fotocamera" };
@@ -149,11 +177,28 @@ async function avviaScansione() {
   try {
     await caricaZXing();
     if (!liberoCtx || !liberoCtx.scansione) return;
-    const l = lettoreCodici(), video = document.getElementById("scan-video");
-    const trovato = (res) => { if (res && liberoCtx && liberoCtx.scansione && liberoCtx.scansione.stato === "fotocamera") { fermaFotocamera(); codiceLetto(res.getText()); } };
+    let flusso;
     try {   // fotocamera posteriore ad alta risoluzione: i codici piccoli si leggono meglio
-      _controlli = await l.decodeFromConstraints({ video: { facingMode: { ideal: "environment" }, width: { ideal: 1920 }, height: { ideal: 1080 } } }, video, trovato);
-    } catch (e) { _controlli = await l.decodeFromVideoDevice(undefined, video, trovato); }
+      flusso = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" }, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false });
+    } catch (e) { flusso = await navigator.mediaDevices.getUserMedia({ video: true, audio: false }); }
+    const attiva = () => liberoCtx && liberoCtx.scansione && liberoCtx.scansione.stato === "fotocamera";
+    if (!attiva()) { flusso.getTracks().forEach(t => t.stop()); return; }
+    let fermo = false, timer = 0;
+    const stop = () => { fermo = true; clearTimeout(timer); flusso.getTracks().forEach(t => t.stop()); };
+    _controlli = { stop };
+    const prossima = () => { if (!fermo) timer = setTimeout(prova, 120); };
+    const prova = async () => {
+      if (fermo) return;
+      if (!attiva()) { stop(); return; }
+      const v = document.getElementById("scan-video");
+      if (v && v.srcObject !== flusso) { v.srcObject = flusso; v.play().catch(() => {}); }   // la schermata è stata ridisegnata: il video si riaggancia
+      if (!v || !v.videoWidth) { prossima(); return; }
+      const cod = await provaRiquadro(riquadroMirino(v));
+      if (fermo) return;
+      if (cod && attiva()) { fermaFotocamera(); codiceLetto(cod); return; }
+      prossima();
+    };
+    prova();
   } catch (e) {
     if (!liberoCtx || !liberoCtx.scansione) return;
     liberoCtx.scansione = { stato: "manuale", messaggio: "Non riesco ad aprire la fotocamera. Controlla il permesso (Impostazioni → Safari → Fotocamera) oppure scrivi il numero qui sotto." };

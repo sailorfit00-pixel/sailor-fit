@@ -1828,7 +1828,7 @@ document.addEventListener("DOMContentLoaded", () => {
     const st = e.target.closest("[data-lib-step]");
     if (st) {
       const it = c.items[+st.dataset.libStep], d = +st.dataset.d, { gu, passo } = passoQuantita(it);
-      if (gu && !it.unita) it.unita = unitaDi(it);   // l'unità che vedi resta quella mentre la cambi (niente salti da pezzi a grammi)
+      if (!it.unita) it.unita = unitaDi(it);   // l'unità che vedi resta quella mentre la cambi (niente salti da pezzi a grammi, né da 60 g a «0,5 pz»)
       const att = gu ? it.qta / gu : it.qta;
       const nuovo = gu ? prossimoMultiplo(att, d, passo) : grammiDopoStep(it.nome, att, d, 1);   // grammi: di 10 in 10; olio, frutta secca… di 1 in 1
       it.qta = gu ? Math.round(nuovo * gu * 10) / 10 : nuovo; it.lock = true; // un decimale: 11 mandorle restano 11, non 10,8
