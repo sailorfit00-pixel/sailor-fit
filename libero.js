@@ -167,6 +167,12 @@ const eIntero = (nome, u) => u === "pz" && PEZZI_INTERI.test(String(nome));
 // pizza e focaccia: al minimo mezza
 const PEZZI_MEZZI = /pizza|focaccia/i;
 function qtaPezziInteri(nome, u, qta) { const gu = grammiPerUnita(nome, u); if (!(eIntero(nome, u) && gu)) return qta; const m = PEZZI_MEZZI.test(String(nome)) ? 2 : 1; return Math.max(1, Math.round(qta / gu * m)) / m * gu; }
+// nei consigli («porta X da … a …»): anche uova e frutta a pezzi interi (i frutti grandi anche a mezzi), mai «30 g di uova»
+function qtaConsiglio(nome, qta, giu = false) {   // giu: per difetto (quando si aggiunge: mai oltre quello che serve)
+  const pz = (window.PESO_PZ || {})[nome] || 0;
+  if (pz >= 30 && window.pzPredefinito && window.pzPredefinito(nome)) { const m = pz >= 100 ? 2 : 1; return Math.max(1 / m, (giu ? Math.floor(qta / pz * m + 1e-9) : Math.round(qta / pz * m)) / m) * pz; }
+  return qtaPezziInteri(nome, "pz", qta);
+}
 // prossimo valore dopo un tocco su − / ＋: il multiplo del passo successivo (0,6 pz con passo 1 → 1, non 2)
 const prossimoMultiplo = (att, d, passo) => Math.max(passo, (d > 0 ? Math.floor(att / passo + 1e-9) + 1 : Math.ceil(att / passo - 1e-9) - 1) * passo);
 // grammi dopo un tocco su − / ＋ (senza unità a pezzi/cucchiai): di 10 in 10 (sotto i 10 di 1 in 1);
@@ -695,7 +701,7 @@ function elencoConsigli(c, m) {
     if (a0[0] < 40) return;                                                         // verdure e simili: non serve ritoccarle
     let migliore = null;
     [0.5, 0.7, 1.3, 1.5, 2].forEach(f => {
-      let nuova = qtaPezziInteri(r.nome, "pz", Math.round(r.qta * f / 5) * 5);   // pizza, piadina…: pezzi interi
+      let nuova = qtaConsiglio(r.nome, Math.round(r.qta * f / 5) * 5);   // pizza, piadina, uova, frutta…: pezzi interi
       if (f > 1) nuova = Math.min(nuova, r.qta + 100, tettoFonte(r.nome, 300));
       if (nuova < 5 || Math.abs(nuova - r.qta) < Math.max(10, r.qta * 0.2)) return;
       const d = mac(r.nome, nuova - r.qta);
@@ -709,7 +715,7 @@ function elencoConsigli(c, m) {
     // completa: la fonte di carboidrati sale alla quantità che colma il buco (o che usa le calorie rimaste), anche di pochi grammi (patate 150 → 170 g)
     if (a0[2] * 4 / a0[0] >= 0.55 && gap.carboidrati >= 8 && gap.kcal >= 15) {
       const extra = Math.min(gap.carboidrati / (a0[2] / 100), gap.kcal / (a0[0] / 100));
-      const nuova = Math.min(Math.floor((r.qta + extra) / 5) * 5, r.qta + 100, tettoFonte(r.nome, 400));
+      const nuova = qtaConsiglio(r.nome, Math.min(Math.floor((r.qta + extra) / 5) * 5, r.qta + 100, tettoFonte(r.nome, 400)), true);
       if (nuova - r.qta >= 10) {
         const d = mac(r.nome, nuova - r.qta), nuovo = meno(gap, d);
         if (!sforaCarbo(d) && nuovo.kcal >= -5 && (d.grassi <= 1 || nuovo.grassi >= -3)) {
@@ -853,7 +859,7 @@ function mosseFit(c) {
     });
     // 2) meno grassi e zuccheri aggiunti: la quantità scende di un terzo o della metà
     if (!migliore && r.qta >= 10 && (A[r.nome][3] >= 30 || DOLCIFICANTI.test(r.nome)) && !/^Proteine/.test(r.nome)) {
-      const nuova = qtaPezziInteri(r.nome, "pz", Math.max(5, Math.round(r.qta * 0.6 / 5) * 5)), d = meno(mac(r.nome, nuova), cur);
+      const nuova = qtaConsiglio(r.nome, Math.max(5, Math.round(r.qta * 0.6 / 5) * 5)), d = meno(mac(r.nome, nuova), cur);
       if (nuova < r.qta && d.kcal <= -20) migliore = { tipo: "porta", r, nuova, d, v: -d.kcal };
     }
     if (migliore) out.push(migliore);
@@ -1283,7 +1289,7 @@ function liberoHTML() {
   // ordine di lettura: prima le righe libere, poi ogni ricetta con la sua intestazione (nome · − porzioni + · cestino); gli indici k restano quelli di c.items
   const rango = (it) => it.grp == null ? -1 : it.grp;
   const ordine = c.items.map((_, k) => k).sort((a, b) => (rango(c.items[a]) - rango(c.items[b])) || (a - b));
-  // "Già mangiato": schede tutte uguali (nome, P/C/G, kcal, freccia). Ricetta = una scheda; gli ingredienti scritti a mano = una scheda ciascuno in un unico riquadro.
+  // "Già mangiato" (o «Nel pasto» se il pasto è ancora da venire): schede tutte uguali (nome, P/C/G, kcal, freccia). Ricetta = una scheda; gli ingredienti scritti a mano = una scheda ciascuno in un unico riquadro.
   // Toccando una scheda si apre e gli ingredienti si modificano lì (− quantità +, unità, cestino); lo swipe a sinistra su una scheda la toglie.
   const frecciaHTML = () => `<span class="pm-freccia"></span>`;   // la freccia gira da sola quando la scheda è aperta (CSS)
   // valori di una ricetta del pasto: k pezzi di una ricetta a porzioni intatta = k × 1 pezzo (come nell'elenco ricette), altrimenti dagli ingredienti
@@ -1358,7 +1364,7 @@ function liberoHTML() {
     ? x.ks.forEach(k => schede.push({ t: quando(k), k, html: voceHTML(k) }))
     : schede.push({ t: Math.min(...x.ks.map(quando)), k: Math.min(...x.ks), html: ricettaHTML(x.grp, x.html) }));
   schede.sort((p, q) => (q.t === p.t ? 0 : q.t > p.t ? 1 : -1) || (q.k - p.k));
-  const righe = !schede.length ? "" : `<div class="pm-sezione${bloccato ? " bloccato" : ""}"><p class="pm-tot"><span>Già mangiato${bloccato ? ` <button class="pm-lucchetto" data-lib-sblocca aria-label="Pasto passato: tocca per sbloccare">🔒</button>` : LUCCHETTO_PASTI && pastoPassatoC(c) && c.items.length && !c.bozza && !c._creatoOra ? ` <button class="pm-lucchetto aperto" data-lib-riblocca aria-label="Pasto sbloccato: tocca per bloccarlo di nuovo">🔓</button>` : ""}</span><span class="pm-kcal"><b>${kcalTot} kcal</b>${T.kcal > 0 ? `<em> / ${Math.round(T.kcal)} kcal</em>` : ""}</span></p>${schede.map(x => x.html).join("")}</div>`;   // le kcal del pasto rispetto a quelle previste
+  const righe = !schede.length ? "" : `<div class="pm-sezione${bloccato ? " bloccato" : ""}"><p class="pm-tot"><span>${c.data && typeof pastoPassato === "function" && !pastoPassato(c.data, c.pasto) ? "Nel pasto" : "Già mangiato"}${bloccato ? ` <button class="pm-lucchetto" data-lib-sblocca aria-label="Pasto passato: tocca per sbloccare">🔒</button>` : LUCCHETTO_PASTI && pastoPassatoC(c) && c.items.length && !c.bozza && !c._creatoOra ? ` <button class="pm-lucchetto aperto" data-lib-riblocca aria-label="Pasto sbloccato: tocca per bloccarlo di nuovo">🔓</button>` : ""}</span><span class="pm-kcal"><b>${kcalTot} kcal</b>${T.kcal > 0 ? `<em> / ${Math.round(T.kcal)} kcal</em>` : ""}</span></p>${schede.map(x => x.html).join("")}</div>`;   // le kcal del pasto rispetto a quelle previste
 
   const ignoto = (c.ignoto || c.ignotoNuovo) ? `<div class="lib-ignoto pagina${c.ignotoCodice ? " da-codice" : ""}">
       ${c.ignotoNuovo && !c.ignoto && !c.modificaAl ? `<p class="hint">Fotografa la tabella nutrizionale: i valori si compilano da soli. Controllali e salva.</p>` : c.ignotoNuovo && !c.ignoto ? "" : c.ignotoCodice ? `<p class="hint">Codice ${esc(c.ignotoCodice)} · controlla i valori e salva.</p>`

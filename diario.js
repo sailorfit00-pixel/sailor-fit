@@ -1147,7 +1147,7 @@ function mosseCosaAggiungere(data, p, m) {
       const eccTot = (oC ? -m.carboidrati * 1.5 : 0) + (oG ? -m.grassi * 3 : 0) + (oK ? -m.kcal * 0.15 : 0);
       const condimento = A[r.nome][3] >= 30 || r.qta < 25;   // olio, frutta secca, burro… si possono anche togliere; riso, pasta, carne si riducono soltanto
       for (const f of [0.8, 0.65, 0.5, 0.35, 0]) {
-        const nuova = f ? qtaPezziInteri(r.nome, "pz", r5(r.qta * f)) : 0; if (f && (nuova < 5 || nuova >= r.qta)) continue;
+        const nuova = f ? (typeof qtaConsiglio === "function" ? qtaConsiglio(r.nome, r5(r.qta * f)) : qtaPezziInteri(r.nome, "pz", r5(r.qta * f))) : 0; if (f && (nuova < 5 || nuova >= r.qta)) continue;
         if ((f < 0.5 && f > 0 || f === 0) && !condimento) continue;
         const n = mac(nuova), d = { kcal: n.kcal - cur.kcal, proteine: n.proteine - cur.proteine, carboidrati: n.carboidrati - cur.carboidrati, grassi: n.grassi - cur.grassi };
         const kPf = A[r.nome][1] * 4 / Math.max(1, A[r.nome][0]);   // quanta parte delle calorie sono proteine: riso e pasta ne hanno poche, pollo e pesce molte
@@ -1796,7 +1796,9 @@ function mosseProteine(data, p, m, scritto) {
       const a = A[r.nome]; if (!a || a[1] * 4 / Math.max(1, a[0]) < 0.25 || !(a[1] >= 10)) return;      // solo fonti di proteine vere
       const extra = grammiCheCi(r.nome, need * 100 / a[1], Math.min(Math.round(r.qta * 0.7), 120), m); if (!extra || extra.d.proteine < Math.min(need * 0.5, 8)) return;
       if (TONNO_SCATOLA.test(r.nome) && grammiTonnoSettimana(data) + extra.g > TONNO_MAX_SETT_G) return;   // il tonno in scatola non si aumenta oltre il consigliato della settimana
-      const nuova = Math.round((r.qta + extra.g) / 5) * 5;
+      const nuova = typeof qtaConsiglio === "function" ? qtaConsiglio(r.nome, Math.round((r.qta + extra.g) / 5) * 5, true) : Math.round((r.qta + extra.g) / 5) * 5;
+      if (nuova <= r.qta) return;   // uova e frutta a pezzi interi
+      extra.d = macroDi(r.nome, nuova - r.qta);   // i valori della quantità arrotondata
       out.push({ key: `${p}|por|${r.rif[0]}|${r.rif[1]}|${nuova}`, testa: `Porta <b>${esc(r.nome.toLowerCase())}</b> da ${Math.round(r.qta)} a <b>${nuova} g</b>`, d: extra.d, _p: Math.abs(extra.d.proteine - need) - 3 });
     }); } catch (e) {}
   }
@@ -1829,7 +1831,9 @@ function mosseCarbo(data, p, m, scritto) {
     basi.forEach(r => {
       const a = A[r.nome], tetto = Math.max(0, Math.min(Math.max(30, Math.min(r.qta * 1.2, 250)), (typeof tettoFonte === "function" ? tettoFonte(r.nome, 400) : 400) - r.qta));   // al massimo poco più del doppio di quanto c'è già, e mai oltre una porzione sensata (pasta cruda ~130 g)
       const extra = grammiCheCi(r.nome, need * 100 / a[2], tetto, m); if (!extra || extra.g < 10 || extra.d.carboidrati < Math.min(need * 0.4, 10)) return;
-      const nuova = Math.round((r.qta + extra.g) / 5) * 5;
+      const nuova = typeof qtaConsiglio === "function" ? qtaConsiglio(r.nome, Math.round((r.qta + extra.g) / 5) * 5, true) : Math.round((r.qta + extra.g) / 5) * 5;
+      if (nuova <= r.qta) return;   // uova e frutta a pezzi interi
+      extra.d = macroDi(r.nome, nuova - r.qta);   // i valori della quantità arrotondata
       out.push({ key: `${p}|por|${r.rif[0]}|${r.rif[1]}|${nuova}`, testa: `Porta <b>${esc(r.nome.toLowerCase())}</b> da ${Math.round(r.qta)} a <b>${nuova} g</b>`, d: extra.d, _p: Math.abs(extra.d.carboidrati - need) - 20 });
     });
     if (out.length && tipoFontiPasto(data, p) === "principale") return out.sort((a, b) => a._p - b._p);

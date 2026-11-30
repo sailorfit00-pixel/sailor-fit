@@ -196,6 +196,8 @@ function qzStima() {
   return { bmr, kcal, proteine, grassi, carboidrati: Math.max(50, Math.round((kcal - proteine * 4 - grassi * 9) / 20) * 5) };
 }
 
+// scelto «Donna» o «Uomo», le parole con le due desinenze si scrivono al femminile o al maschile («Quanto sei alta?», «Seduto quasi tutto il giorno»)
+const qzGenere = (h, sesso) => sesso === "donna" ? h.replace(/([A-Za-zà-ù]+)a\/o\b/g, "$1a") : sesso === "uomo" ? h.replace(/([A-Za-zà-ù]+)a\/o\b/g, "$1o") : h;
 function qzRender() {
   const box = document.getElementById("qz"); if (!box || !qz) return;
   if (qz.step >= QZ.length) qz.step = QZ.length - 1;
@@ -270,7 +272,7 @@ function qzRender() {
   h += `<div class="qz-foot"><button class="btn block" id="qz-avanti" ${qzValido(q) ? "" : "disabled"}>${ultimo ? (qz.rifai ? "✓ Inizia" : "Avanti →") : q.t === "intro" ? "Iniziamo →" : qzFacoltativo(q) && qzVuoto(q) && !(q.altro && String(R[q.altro] || "").trim()) ? "Salta →" : "Avanti →"}</button>${qzDopoPeso(q) || q.k === "obiettivo" ? `<button class="btn-link qz-salta-tutto" id="qz-salta-tutto" ${qzValido(q) ? "" : "disabled"}>${qz.rifai ? "Salta il resto e salva ›" : "Salta il resto e inizia ›"}</button>` : q.t !== "intro" ? `<button class="btn-link qz-salta-tutto" style="visibility:hidden" tabindex="-1" aria-hidden="true" disabled>·</button>` : ""}</div>`;   // senza il link resta il suo spazio: «Avanti» sempre allo stesso posto
   // stessa domanda (hai toccato una risposta): la pagina resta dov'era, niente salto in cima. Domanda nuova: si parte dall'alto
   const sh = document.querySelector(".modal-sheet"), stessa = qz._resa === qz.step, y = sh ? sh.scrollTop : 0;
-  box.innerHTML = h; qz._resa = qz.step;
+  box.innerHTML = qzGenere(h, R.sesso); qz._resa = qz.step;
   if (sh) sh.scrollTop = stessa ? y : 0;
   if (sh) sh.classList.toggle("qz-sheet-intro", q.t === "intro");
   const inp = document.getElementById("qz-inp"); if (inp && !v) setTimeout(() => { try { inp.focus(); } catch (e) {} }, 150);
