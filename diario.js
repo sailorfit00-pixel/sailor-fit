@@ -1195,7 +1195,8 @@ function piccoliCompletamenti(data, p, m) {
   const cm = mancantiColmabili(m), manca = { proteine: m.proteine > 4 ? cm.proteine : 0, carboidrati: m.carboidrati > 5 ? cm.carboidrati : 0, grassi: m.grassi > 2 ? cm.grassi : 0 };
   const qualcosa = manca.proteine + manca.carboidrati + manca.grassi > 0;
   const out = [];
-  POOL_COMPLETAMENTI.forEach(([n, grammi, modo]) => {
+  POOL_COMPLETAMENTI.forEach(([n0, grammi, modo]) => {
+    const n = conVersione(n0);
     if (!A[n] || MAI_CONSIGLIATI.test(n)) return;
     let best = null;
     grammi.forEach(g => {
@@ -1330,7 +1331,7 @@ function piattoComposto(data, pasto, T, scarta = () => false, giro = 0, usi = ()
   const A = window.ALIMENTI || {};
   const pre = preWorkout(data, pasto);
   const chiave = pasto === "principale" ? "principale" : pre ? "pre" : (pasto === "pranzo" || pasto === "cena") ? "principale" : pasto === "colazione" ? "colazione" : "spuntino";
-  const lista0 = PIATTI_COMPOSTI[chiave].filter(t => !scarta(t) && [t.P, t.C, t.F, t.V && t.V[0]].filter(Boolean).every(n => A[n] && !(typeof alimentoEscluso === "function" && alimentoEscluso(n))));
+  const lista0 = PIATTI_COMPOSTI[chiave].map(t => Object.assign({}, t, { P: t.P && conVersione(t.P), C: t.C && conVersione(t.C), F: t.F && conVersione(t.F) })).filter(t => !scarta(t) && [t.P, t.C, t.F, t.V && t.V[0]].filter(Boolean).every(n => A[n] && !(typeof alimentoEscluso === "function" && alimentoEscluso(n))));
   const leggeri = pasto === "sera" ? lista0.filter(t => adattoSera([t.P, t.C, t.F, t.V && t.V[0]].filter(Boolean))) : lista0, lista = leggeri.length ? leggeri : lista0;   // dopo cena: solo quelli leggeri, se ce ne sono
   if (!lista.length) return null;
   const costruisci = (t) => {
@@ -1422,7 +1423,8 @@ function rifinisciGiorno(data, slot) {
 const KCAL_EXTRA = 0;   // niente sforamenti: ogni kcal sopra viene segnalata (prima si tollerava +50 per arrivare alle proteine)
 // Le proteine hanno la precedenza: se mancano, si alza una fonte magra già presente o se ne aggiunge una (skyr negli spuntini, albume ai pasti), senza far sforare grassi e carboidrati
 // il primo alimento della lista che esiste e che non hai escluso (es. yogurt greco → yogurt di soia per chi è vegana)
-const primoNonEscluso = (lista) => lista.find(n => (window.ALIMENTI || {})[n] && !(typeof alimentoEscluso === "function" && alimentoEscluso(n)));
+const conVersione = (n) => typeof versioneConsentita === "function" ? versioneConsentita(n) : n;   // senza lattosio: yogurt greco 0% → yogurt greco 0% senza lattosio
+const primoNonEscluso = (lista) => lista.map(conVersione).find(n => (window.ALIMENTI || {})[n] && !(typeof alimentoEscluso === "function" && alimentoEscluso(n)));
 function completaProteine(data, slot) {
   const A = window.ALIMENTI || {}, MAX = typeof GRAMMI_MAX_FONTI !== "undefined" ? GRAMMI_MAX_FONTI : {};
   const ok = (tg = 0, tc = 0) => { const m = mancaData(data); return m.grassi >= -tg && m.carboidrati >= -tc && m.kcal >= -KCAL_EXTRA; };
@@ -1778,7 +1780,8 @@ function mosseProteine(data, p, m, scritto) {
     }); } catch (e) {}
   }
   const giaNelPasto = new Set(scritto ? ingredientiPastoTutti(data, p).map(r => r.nome) : []);   // ciò che c'è già si porta a più grammi (sopra), non si «aggiunge» una seconda volta
-  (FONTI_PROT_PASTO[tipoFontiPasto(data, p)] || []).forEach(([nome, massimo]) => {
+  (FONTI_PROT_PASTO[tipoFontiPasto(data, p)] || []).forEach(([nome0, massimo]) => {
+    const nome = conVersione(nome0);
     if (!A[nome] || giaNelPasto.has(nome) || (TONNO_SCATOLA.test(nome) && !tonnoOk(data))) return;
     const r = grammiCheCi(nome, need * 100 / A[nome][1], massimo, m); if (!r || r.d.proteine < Math.min(need * 0.5, 8)) return;
     if (TONNO_SCATOLA.test(nome) && grammiTonnoSettimana(data) + r.g > TONNO_MAX_SETT_G) return;   // aggiungerlo porterebbe oltre il consigliato della settimana

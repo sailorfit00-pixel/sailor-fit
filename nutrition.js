@@ -818,6 +818,19 @@ const ALIMENTI_SENZA_GLUTINE = {
 Object.entries(ALIMENTI_SENZA_GLUTINE).forEach(([n, v]) => { if (!ALIMENTI[n]) { ALIMENTI[n] = v.slice(0, 4); NUTRIENTI_EXTRA[n] = v.slice(4, 8); } });
 Object.assign(PESO_PZ, { "Pane in cassetta senza glutine": 30, "Fette biscottate senza glutine": 9, "Biscotti senza glutine": 8, "Crackers senza glutine": 5 });
 
+// Versioni senza lattosio di latte, yogurt, skyr, mozzarella, ricotta, spalmabile e kefir: si trovano al supermercato e hanno gli stessi valori dei normali.
+// Per chi è intollerante al lattosio le ricette e le proposte usano queste al posto dei normali (versioneConsentita in app.js)
+window.SENZA_LATTOSIO = { "Latte scremato": "Latte scremato senza lattosio", "Latte parzialmente scremato": "Latte parzialmente scremato senza lattosio",
+  "Yogurt greco 0%": "Yogurt greco 0% senza lattosio", "Skyr": "Skyr senza lattosio", "Mozzarella": "Mozzarella senza lattosio", "Mozzarella light": "Mozzarella light senza lattosio",
+  "Ricotta": "Ricotta senza lattosio", "Formaggio spalmabile light": "Formaggio spalmabile light senza lattosio", "Kefir bianco": "Kefir senza lattosio" };
+Object.entries(window.SENZA_LATTOSIO).forEach(([n, sl]) => {
+  if (!ALIMENTI[n]) return;
+  ALIMENTI[sl] = ALIMENTI[n].slice();
+  if (NUTRIENTI_EXTRA[n]) NUTRIENTI_EXTRA[sl] = NUTRIENTI_EXTRA[n].slice();
+  if (PESO_PZ[n]) PESO_PZ[sl] = PESO_PZ[n];
+  if (window.PZ_SOLO_SCELTA && window.PZ_SOLO_SCELTA.has(n)) window.PZ_SOLO_SCELTA.add(sl);
+});
+
 // Alimenti aggiunti dall'utente o letti dal codice a barre (valori per 100 g), salvati sul dispositivo:
 // [kcal, proteine, carboidrati, grassi] e, se noti, [zuccheri, di cui aggiunti, fibre, sale]
 try {

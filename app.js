@@ -90,7 +90,7 @@ const CATEGORIE_CIBO = {
   pesce: /salmone|tonno|merluzzo|sgombro|orata|branzino|sardine|alici|acciughe|trota|platessa|pesce|nasello|surimi|aringa|baccalà|stoccafisso|dentice|sogliola|sushi|nigiri|maki|sashimi|poke|omega 3|paella/,
   crostacei: /gamber|polpo|calamar|cozze|seppie|vongole|totani|scampi|mazzancolle|aragosta|ostriche|paella/,
   uova: /uov|albume|tuorlo|frittata|carbonara|maionese|lasagne|tortellini|pancake|muffin|brownie|tiramisù|crepes|waffle|french toast|cotoletta|pavesini|plumcake|torta|crostata|cookie|croissant|cornetto|donut|biscott|merendina|wafer|cheesecake|gnocchi|pasta all'uovo|tagliatelle|marshmallow/,
-  latticini: /latte(?! di cocco| di mandorla)|yogurt(?! di soia)|skyr|ricotta|fiocchi di latte|feta|parmigiano|formagg|mozzarella|\bgrana|stracchino|scamorza|burro(?! d'arachidi| di mandorle)|gelato|pecorino|mascarpone|gorgonzola|provolone|panna|caciotta|taleggio|quark|burrata|kefir|fontina|emmental|cheddar|sottiletta|brie|gouda|crescenza|asiago|besciamella|cappuccino (scremato|parzialmente|intero)|cioccolato (al latte|bianco)|nutella|tiramisù|cheesecake|pizza(?! marinara)|cacio|budino|caseina|whey|cioccolata calda|nachos|quesadilla|caprese|tzatziki|salsa yogurt|proteine in polvere|frullato proteico|porridge|purè|crocchette|croissant|cornetto/,
+  latticini: /latte(?! di cocco| di mandorla)|yogurt(?! di soia)|skyr|ricotta|fiocchi di latte|feta|parmigiano|formagg|mozzarella|\bgrana|stracchino|scamorza|burro(?! d'arachidi| di mandorle)|gelato|pecorino|mascarpone|gorgonzola|provolone|panna|caciotta|taleggio|quark|burrata|kefir|fontina|emmental|cheddar|sottiletta|brie|gouda|crescenza|asiago|besciamella|cappuccino (scremato|parzialmente|intero)|cioccolato (al latte|bianco)|nutella|tiramisù|cheesecake|pizza(?! marinara)|cacio|budino|caseina|whey|cioccolata calda|nachos|quesadilla|caprese|tzatziki|salsa yogurt|proteine in polvere|frullato proteico|porridge|purè|crocchette|croissant|cornetto|pesto|carbonara|lasagne|tortellini|risotto ai funghi|risotto alla milanese|muffin|pancake|waffle|crepes|plumcake|french toast|ciambellone|crostata/,   // pesto (parmigiano e pecorino), lasagne (besciamella), risotti (burro), dolci da forno col latte o il burro
   glutine: /^(?!.*senza glutine).*?(?:pasta(?! di legumi| di riso| di mais)|pane|tortilla|crackers|couscous(?! di lenticchie)|farro|orzo|segale|piadina|fette biscottate|gnocchi|farina (00|integrale|di avena)|seitan|biscott|pizza|focaccia|birra|panino|kebab|cornetto|croissant|grissini|taralli|bulgur|muesli|granola|corn ?flakes|cereali|pancarrè|pangrattato|crostata|torta|pavesini|lotus|udon|ramen|noodles all'uovo|gyoza|involtini|tempura|cotoletta|bastoncini|lasagne|tortellini|ravioli|bruschetta|tramezzino|toast|pita|naan|wrap|bagel|muffin|waffle|crepes|supplì|crostini|panzanella|ribollita|brownie|pancake|cheesecake|plumcake|wafer|merendina|barretta|cookie|donut|semolino|salsa di soia|teriyaki|hot dog|club sandwich|nuggets|crocchette|avena|porridge|tagliatelle|besciamella|miso)/,   // «senza glutine» (pane, pasta, biscotti…) e pasta di riso o di mais vanno bene
   fruttaSecca: /mandorl|noci|nocciol|pistacchi|anacardi|pinoli|arachidi|frutta secca|nutella|pesto|granola|muesli/,
   soia: /soia|tofu|edamame|tempeh|miso|tamari|teriyaki|burger vegetale|hoisin/,
@@ -145,13 +145,18 @@ const parolaTrova = (w, nome) => {   // la parola scritta a mano trova questo al
 };
 const ciboScrittoAMano = (nome, pf = leggiProfilo()) => paroleScritte(pf).some(w => parolaTrova(w, nome));
 let _escluseFirma = null, _escluseCache = new Map();
+// Intolleranza al lattosio (allergia «Lattosio», non vegani né «non mangio latticini»): i latticini senza lattosio vanno bene,
+// e anche Parmigiano e Grana Padano, che sono naturalmente privi di lattosio
+const OK_SENZA_LATTOSIO = /senza lattosio|parmigiano|grana padano/;
+function soloLattosio(pf = leggiProfilo()) { const e = pf.esclusioni || {}; return (e.allergie || []).includes("latticini") && e.dieta !== "vegana" && !(e.nonMangio || []).includes("latticini"); }
+const toccaCategoria = (c, n, soloL) => !!CATEGORIE_CIBO[c] && CATEGORIE_CIBO[c].test(n) && !(c === "latticini" && soloL && OK_SENZA_LATTOSIO.test(n));
 // true se l'alimento (dal nome) è in una categoria che hai escluso
 function alimentoEscluso(nome) {
-  const pf = leggiProfilo(), cat = categorieEscluse(pf), altri = paroleScritte(pf), firma = [...cat].sort().join(",") + "|" + altri.join(",");
+  const pf = leggiProfilo(), cat = categorieEscluse(pf), altri = paroleScritte(pf), soloL = soloLattosio(pf), firma = [...cat].sort().join(",") + "|" + altri.join(",") + "|" + soloL;
   if (!cat.size && !altri.length) return false;
   if (firma !== _escluseFirma) { _escluseFirma = firma; _escluseCache = new Map(); }
   if (_escluseCache.has(nome)) return _escluseCache.get(nome);
-  const n = String(nome).toLowerCase(), si = [...cat].some(c => CATEGORIE_CIBO[c] && CATEGORIE_CIBO[c].test(n)) || ciboScrittoAMano(nome, pf);
+  const n = String(nome).toLowerCase(), si = [...cat].some(c => toccaCategoria(c, n, soloL)) || ciboScrittoAMano(nome, pf);
   _escluseCache.set(nome, si); return si;
 }
 // perché un alimento è escluso, in parole brevi («contiene lattosio», «non è vegano»); "" se non lo è
@@ -160,7 +165,7 @@ const NOMI_CATEGORIA = Object.assign({ carneRossa: "carne", pollame: "carne", ma
   Object.fromEntries(NON_MANGIO.map(([k, t]) => [k, t.toLowerCase()])), { pesce: "pesce" });   // …«contiene latticini» per chi non li mangia
 function motivoEscluso(nome) {
   if (!alimentoEscluso(nome)) return "";
-  const pf = leggiProfilo(), e = pf.esclusioni || {}, l = String(nome).toLowerCase(), tocca = c => CATEGORIE_CIBO[c] && CATEGORIE_CIBO[c].test(l);
+  const pf = leggiProfilo(), e = pf.esclusioni || {}, l = String(nome).toLowerCase(), soloL = soloLattosio(pf), tocca = c => toccaCategoria(c, l, soloL);
   const allergia = (e.allergie || []).find(tocca);
   if (allergia) return `contiene ${NOMI_ALLERGIA[allergia] || allergia}`;
   const nonMangio = (e.nonMangio || []).flatMap(c => c === "pesce" ? ["pesce", "crostacei"] : [c]).find(tocca);
@@ -249,6 +254,7 @@ const basaleDelProfilo = (p) => basaleMifflin({ uomo: p.sesso === "uomo", eta: p
 function salvaProfilo(p) {
   if (p.bmrAuto) { const b = basaleDelProfilo(p); if (b) p.bmr = b; }
   localStorage.setItem("mp_profilo", JSON.stringify(p)); calcolaTarget();
+  if (typeof caricaRicette === "function" && soloLattosio(p) !== _lattosioRicette) { try { caricaRicette(); } catch (e) {} }   // intolleranza al lattosio cambiata: le ricette nella versione giusta
   if (typeof aggiornaBarraProfilo === "function") aggiornaBarraProfilo();
 }
 // gli sport tra cui scegliere: quelli «tolti» restano salvati (nascosto: true) perché i giorni passati li usano ancora
@@ -356,6 +362,7 @@ const DEFAULT_TIPI = ["pesi", "crossfit", "crossfit", "equitazione", "crossfit",
 
 // Stato: ricette in uso (ricettario di base + le tue)
 let ricette = [];
+let _lattosioRicette = null;   // le ricette si ricaricano quando cambia l'intolleranza al lattosio
 let editCtx = null;                       // (vecchio piano settimanale: resta solo per compatibilità, sempre null)
 
 // slug per collegare i pasti del piano alle schede ricetta
@@ -1102,8 +1109,22 @@ function caricaRicette() {
   const nomiCustom = new Set(custom.map(r => r.nome)); // una tua versione sostituisce quella di base
   const base = (leggiRicette() || window.RICETTE_ESEMPIO).filter(r => !nascoste.has(r.nome) && !nomiCustom.has(r.nome));
   migraVarianti(base.concat(custom));
-  ricette = base.concat(custom).map(conVarianti).map(derivaPorzioni);
+  _lattosioRicette = soloLattosio();
+  ricette = base.concat(custom).map(conVarianti).map(senzaLattosio).map(derivaPorzioni);
   preparaRicette();
+}
+// Per chi è intollerante al lattosio: l'alimento da usare al posto di uno escluso (yogurt greco 0% → yogurt greco 0% senza lattosio,
+// proteine in polvere → proteine vegetali in polvere); se non c'è un sostituto, lo stesso nome
+function versioneConsentita(nome) {
+  const sl = nome === "Proteine in polvere" ? "Proteine vegetali in polvere" : (window.SENZA_LATTOSIO || {})[nome];
+  return sl && (window.ALIMENTI || {})[sl] && soloLattosio() && alimentoEscluso(nome) && !alimentoEscluso(sl) ? sl : nome;
+}
+// una ricetta con latte, yogurt, mozzarella… nella versione senza lattosio (così non si scarta)
+function senzaLattosio(r) {
+  if (!r || !r.ingredienti || !soloLattosio() || !r.ingredienti.some(i => versioneConsentita(i.nome) !== i.nome)) return r;
+  const c = clone(r);
+  c.ingredienti = c.ingredienti.map(i => { const n = versioneConsentita(i.nome); return n === i.nome ? i : Object.assign({}, i, { nome: n }); });
+  return c;
 }
 // Escape per testo inserito in HTML/attributi
 const esc = (x) => String(x).replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");

@@ -22,6 +22,7 @@ const PREFERITI = {
   cappuccino: "Cappuccino scremato", cappuccini: "Cappuccino scremato",
   pollo: "Petto di pollo", tacchino: "Fesa di tacchino", manzo: "Manzo magro", salmone: "Salmone fresco",
   tonno: "Tonno in scatola al naturale", riso: "Riso basmati cotto", pasta: "Pasta", pane: "Pane integrale",
+  "latte senza lattosio": "Latte parzialmente scremato senza lattosio", zymil: "Latte parzialmente scremato senza lattosio", "latte zymil": "Latte parzialmente scremato senza lattosio", "yogurt senza lattosio": "Yogurt greco 0% senza lattosio",   // Zymil: la marca più comune
   yogurt: "Yogurt greco 0%", latte: "Latte parzialmente scremato", uovo: "Uova", olio: "Olio EVO",
   "olio di oliva": "Olio EVO", "manzo macinato": "Manzo magro macinato", pesca: "Pesca", pesche: "Pesca", susina: "Prugne", susine: "Prugne", melograno: "Melagrana", cocomero: "Anguria", pomelo: "Pompelmo", nespola: "Nespole", nespole: "Nespole", "fico d'india": "Fico d'India", "fichi d'india": "Fico d'India", "pesca noce": "Nettarina", "pesche noci": "Nettarina", "nettarine": "Nettarina", "pesca nettarina": "Nettarina", "carne macinata": "Manzo magro macinato", "macinato di manzo": "Manzo magro macinato", "pomodori pelati": "Passata di pomodoro", "pelati": "Passata di pomodoro", "pollo macinato": "Fesa di tacchino macinata", "macinato di pollo": "Fesa di tacchino macinata", "macinato di tacchino": "Fesa di tacchino macinata", "olio extravergine": "Olio EVO", "olio extravergine di oliva": "Olio EVO", "yogurt vegetale": "Yogurt di soia", "yogurt di soia": "Yogurt di soia", "gocce di cioccolato": "Gocce di cioccolato", "caffe solubile": "Caffè", "farina 0": "Farina 00", "latte vegetale": "Bevanda di soia", "bevanda vegetale": "Bevanda di soia", "bevanda di avena": "Bevanda di avena",
   pomodoro: "Pomodori", avena: "Fiocchi d'avena", fagioli: "Fagioli cannellini cotti", ceci: "Ceci cotti",
@@ -1455,6 +1456,7 @@ function nomeAutomatico(items) {
 // (ma pizza, bevande e simili valgono 1 porzione intera).
 // Quantità "di solito": la mediana di ciò che hai scelto tu altre volte per quell'alimento (almeno 2 volte); se non c'è storia, una porzione normale per i più comuni.
 const QTA_USUALE = { "Yogurt greco 0%": 150, "Yogurt greco": 150, "Yogurt bianco": 125, "Latte scremato": 150, "Fiocchi di latte": 100, "Skyr": 150, "Marmellata": 20, "Miele": 15 };   // marmellata e miele: un cucchiaio, non 150 g
+Object.entries(window.SENZA_LATTOSIO || {}).forEach(([n, sl]) => { if (QTA_USUALE[n]) QTA_USUALE[sl] = QTA_USUALE[n]; if (GRAMMI_MAX_FONTI[n]) GRAMMI_MAX_FONTI[sl] = GRAMMI_MAX_FONTI[n]; });   // le versioni senza lattosio: stesse porzioni
 function quantitaUsuale(nome) {
   const v = [];
   try { Object.values(leggiDiario()).forEach(g => (g.pasti || []).forEach(p => (p.ingredienti || []).forEach(i => { if (i.nome === nome && i.lock && i.qta > 0 && (i.unita || "g") !== "q.b.") v.push(+i.qta); }))); } catch (e) { /* senza storia */ }
