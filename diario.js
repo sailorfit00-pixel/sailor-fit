@@ -1230,11 +1230,11 @@ const PIATTI_COMPOSTI = {
     { P: "Yogurt di soia", C: "Banana", F: "Semi di chia", V: ["Frutti rossi", 100] },
     { P: "Yogurt di soia", C: "Gallette di riso", F: "Semi di zucca" },
     { P: "Yogurt di soia", C: "Fiocchi d'avena", F: "Noci", V: ["Frutti rossi", 100] },
-    { P: "Proteine vegetali in polvere (pisello)", C: "Fiocchi d'avena", F: "Semi di chia", V: ["Bevanda di soia", 200] },   // porridge proteico vegano
+    { P: "Yogurt di soia", C: "Fiocchi d'avena", F: "Semi di chia", V: ["Bevanda di soia", 200] },   // porridge proteico vegano
     // vegani anche senza soia (niente yogurt di soia, tofu, edamame, bevanda di soia)
-    { P: "Proteine vegetali in polvere (pisello)", C: "Fiocchi d'avena", F: "Semi di chia", V: ["Bevanda di avena", 200] },
-    { P: "Proteine vegetali in polvere (pisello)", C: "Banana", F: "Burro di mandorle", V: ["Bevanda di riso", 200] },
-    { P: "Proteine vegetali in polvere (pisello)", C: "Gallette di riso", F: "Burro di mandorle", V: ["Frutti rossi", 100] },
+    { C: "Fiocchi d'avena", F: "Semi di chia", V: ["Bevanda di avena", 200] },
+    { C: "Banana", F: "Burro di mandorle", V: ["Bevanda di riso", 200] },
+    { C: "Gallette di riso", F: "Burro di mandorle", V: ["Frutti rossi", 100] },
     // senza latticini ma non vegani: salate all'italiana e con gli albumi (prima restava solo il tofu)
     { P: "Bresaola", C: "Pane integrale", F: "Avocado", V: ["Pomodoro", 100] },
     { P: "Fesa di tacchino", C: "Pane integrale", F: "Olio EVO", V: ["Pomodoro", 100] },
@@ -1257,12 +1257,12 @@ const PIATTI_COMPOSTI = {
     // vegani e senza glutine: più scelta (prima giravano solo banana ed edamame)
     { P: "Yogurt di soia", C: "Gallette di mais", F: "Burro di mandorle" },
     { P: "Yogurt di soia", C: "Pera", F: "Noci" },
-    { P: "Proteine vegetali in polvere (pisello)", C: "Banana", V: ["Bevanda di soia", 200] },   // frullato proteico vegano
+    { P: "Yogurt di soia", C: "Banana", V: ["Bevanda di soia", 200] },   // frullato proteico vegano
     { P: "Edamame", C: "Mela", F: "Mandorle" },
     { P: "Yogurt di soia", C: "Datteri", F: "Mandorle", V: ["Frutti rossi", 80] },
     // vegani senza soia
-    { P: "Proteine vegetali in polvere (pisello)", C: "Banana", V: ["Bevanda di avena", 200] },
-    { P: "Proteine vegetali in polvere (pisello)", C: "Mela", F: "Mandorle" },
+    { C: "Banana", V: ["Bevanda di avena", 200] },
+    { C: "Mela", F: "Mandorle" },
     { P: "Hummus", C: "Gallette di riso", V: ["Carote", 100] },
     { C: "Pera", F: "Mandorle" },
   ],
@@ -1274,7 +1274,7 @@ const PIATTI_COMPOSTI = {
     { C: "Gallette di riso", V: ["Marmellata", 20] },
     { C: "Datteri" },
     // con proteine anche per chi è vegano (e senza glutine)
-    { P: "Proteine vegetali in polvere (pisello)", C: "Banana", V: ["Bevanda di riso", 200] },
+    { C: "Banana", V: ["Bevanda di soia", 250] },
     { P: "Yogurt di soia", C: "Gallette di riso", V: ["Marmellata", 15] },
     { P: "Yogurt di soia", C: "Banana" },
   ],
@@ -1351,13 +1351,13 @@ function piattoComposto(data, pasto, T, scarta = () => false, giro = 0, usi = ()
   for (let k = 0; k < lista.length; k++) {
     const t = lista[(n0 + k) % lista.length], c = costruisci(t);
     if (!c) continue;
-    // proteine che il piatto lascia mancare rispetto al suo obiettivo: a parità, meglio quello che le porta (es. yogurt di soia invece di sola frutta)
+    // proteine che il piatto lascia mancare rispetto al suo obiettivo: pesano molto, soprattutto a pranzo e cena. Meglio ripetere il pollo una terza volta in settimana che una cena di sole zucchine
     const u = usi(c.base);   // già usato in settimana: dalla terza volta solo se non c'è proprio altro
     // la colazione si può ripetere più spesso di un pranzo (molti mangiano sempre la stessa), ma un piatto troppo piccolo è sbagliato comunque
     const rip = chiave === "principale" ? (u >= 2 ? 5 + u : 1.2 * u) : (u >= 3 ? 3 + u : 0.6 * u);
     const piccolo = T.kcal > 0 ? Math.max(0, T.kcal * 0.85 - c.tot.kcal) / T.kcal * 4 : 0;   // sotto l'85% della quota: «chia e bevanda di riso» non è una colazione
     const saleC = typeof extraDa === "function" ? extraDa(c.piatto.ingredienti).sale : 0, qT = targetData(data).kcal > 0 ? T.kcal / targetData(data).kcal : 0.3;
-    c.voto = c.sopra + rip + piccolo + (T.proteine > 0 ? Math.max(0, T.proteine - c.tot.proteine) / T.proteine * 1.2 : 0) + Math.max(0, saleC - LIMITI_EXTRA.sale * qT) * 3;   // bresaola, salumi: il sale conta anche qui
+    c.voto = c.sopra + rip + piccolo + (T.proteine > 0 ? Math.max(0, T.proteine - c.tot.proteine) / T.proteine * (chiave === "principale" ? 10 : 3) : 0) + Math.max(0, saleC - LIMITI_EXTRA.sale * qT) * 3;   // bresaola, salumi: il sale conta anche qui
     if (conosco) c.voto -= 0.25 * [t.P, t.C, t.V && t.V[0]].filter(n => n && (abit.set.has(n) || abit.set.has(n.toLowerCase()))).length;
     if (c.voto <= 0.3) return c;
     if (!migliore || c.voto < migliore.voto) migliore = c;
@@ -1425,7 +1425,7 @@ function completaProteine(data, slot) {
       // 3) albume a pranzo o a cena
       || prova(g => { const n = primoNonEscluso(["Albume", "Tofu", "Lenticchie cotte"]); if (!n) return false; const p = g.pasti.find(x => slot.has(x.pasto) && x.auto && ["cena", "pranzo"].includes(x.pasto) && !(x.ingredienti || []).some(i => i.nome === n)); if (!p) return false; p.ingredienti.push({ nome: n, qta: n === "Lenticchie cotte" ? 80 : 60, unita: "g", lock: true, cercato: n }); return true; })
       // 4) senza latticini o senza uova (vegani, intolleranti): proteine in polvere a colazione o in uno spuntino (20 g, al massimo 30)
-      || (senzaLatteUova && prova(g => { const n = primoNonEscluso(["Proteine vegetali in polvere (pisello)", "Proteine in polvere"]); if (!n) return false;
+      || (senzaLatteUova && prova(g => { const n = primoNonEscluso(["Proteine in polvere"]); if (!n) return false;
         for (const p of g.pasti) { if (!(slot.has(p.pasto) && p.auto && ["colazione", "mattina", "spuntino", "sera"].includes(p.pasto))) continue;
           const i = (p.ingredienti || []).find(x => x.nome === n);
           const fatto = !i ? (p.ingredienti.push({ nome: n, qta: 20, unita: "g", lock: true, cercato: n }), true) : i.qta + 10 <= 30 ? (i.qta += 10, true) : false;
@@ -1548,7 +1548,10 @@ function aggiungiContorno(data, slot) {
     const kcalDi = (sl) => g.pasti.filter(x => x.pasto === sl).reduce((t, x) => t + (+x.kcal || 0), 0), spazio = (x) => quotaPasto(data, x.pasto) * T.kcal * TETTO_PASTI_SALTATI - kcalDi(x.pasto);
     const p = ordine.map(s => g.pasti.find(x => x.pasto === s && slot.has(s) && x.auto && !pastoPassato(data, s) && (tipo !== "prot" || !haFonte(x)))).filter(Boolean).filter(x => spazio(x) > 60)
       .sort((x, y) => (spazio(y) - spazio(x)) + (ordine.indexOf(x.pasto) - ordine.indexOf(y.pasto)) * 20)[0]; if (!p) return;
-    const grande = p.pasto === "pranzo" || p.pasto === "cena", lista = CONTORNI[tipo][grande ? "principale" : "piccolo"];
+    const grande = p.pasto === "pranzo" || p.pasto === "cena";
+    // il piatto ha già la sua base (riso, quinoa, pasta…): niente seconda base (riso + patate, quinoa + riso), ma pane o frutta a parte
+    const haBase = (p.ingredienti || []).some(i => { const a = A[i.nome]; return fonteCarbo(a) && !(a[1] >= 15) && grammiIng(i) >= 50; });
+    const lista = tipo === "carbo" && grande && haBase ? [["Pane integrale", 80], ["Mela", 200], ["Banana", 150], ["Pera", 200]] : CONTORNI[tipo][grande ? "principale" : "piccolo"];
     const scelta = lista.find(([n]) => A[n] && !(typeof alimentoEscluso === "function" && alimentoEscluso(n)) && !(p.ingredienti || []).some(i => i.nome === n) && (p.pasto !== "sera" || adattoSera(n))); if (!scelta) return;
     const [nome, max] = scelta, a = A[nome], idx = tipo === "carbo" ? 2 : 1, manca = tipo === "carbo" ? m.carboidrati : m.proteine;
     let gr = Math.min(max, Math.floor(manca / (a[idx] / 100) / 10) * 10, Math.floor(m.kcal / (a[0] / 100) / 10) * 10, Math.floor(spazio(p) / (a[0] / 100) / 10) * 10);
@@ -1720,9 +1723,9 @@ function ingredientiPastoTutti(data, pasto) {
 // -------- Proteine che mancano / grassi e carboidrati sopra: per ogni pasto non ancora fatto, cosa fare (scegli tu dove) --------
 // Fonti di proteine magre adatte al pasto (grammi massimi ragionevoli); il tonno in scatola solo con moderazione (mercurio)
 const FONTI_PROT_PASTO = {
-  colazione: [["Yogurt greco 0%", 250], ["Skyr", 250], ["Kefir bianco", 250], ["Albume", 250], ["Fiocchi di latte", 200], ["Proteine in polvere", 30], ["Proteine vegetali in polvere (pisello)", 30]],
-  spuntino: [["Yogurt greco 0%", 200], ["Skyr", 200], ["Kefir bianco", 250], ["Fiocchi di latte", 200], ["Bresaola", 60], ["Fesa di tacchino", 80], ["Proteine in polvere", 30], ["Proteine vegetali in polvere (pisello)", 30]],
-  pre: [["Yogurt greco 0%", 200], ["Skyr", 200], ["Fesa di tacchino", 80], ["Proteine in polvere", 30], ["Proteine vegetali in polvere (pisello)", 30]],   // prima dell'allenamento: niente grassi né fibre
+  colazione: [["Yogurt greco 0%", 250], ["Skyr", 250], ["Kefir bianco", 250], ["Albume", 250], ["Fiocchi di latte", 200], ["Proteine in polvere", 30]],
+  spuntino: [["Yogurt greco 0%", 200], ["Skyr", 200], ["Kefir bianco", 250], ["Fiocchi di latte", 200], ["Bresaola", 60], ["Fesa di tacchino", 80], ["Proteine in polvere", 30]],
+  pre: [["Yogurt greco 0%", 200], ["Skyr", 200], ["Fesa di tacchino", 80], ["Proteine in polvere", 30]],   // prima dell'allenamento: niente grassi né fibre
   principale: [["Petto di pollo", 200], ["Fesa di tacchino", 200], ["Tonno in scatola al naturale", 120], ["Gamberi", 250], ["Merluzzo", 250], ["Nasello", 250], ["Albume", 250], ["Tofu", 200], ["Manzo magro", 150], ["Bresaola", 80]],
 };
 const tipoFontiPasto = (data, p) => p === "colazione" ? "colazione" : eSpuntino(p) ? (preWorkout(data, p) ? "pre" : "spuntino") : "principale";
@@ -1861,37 +1864,79 @@ function scartaSuggerimento(chiave) {
 // Calorie a posto ma un macro (grassi o carboidrati) molto sotto, con proteine in più: si porta un po' di una fonte proteica in eccesso
 // a quanto serve e con le calorie liberate si aggiunge il macro che manca, nello stesso pasto. Un tocco applica entrambe le cose.
 function mosseRiequilibra(data, mg) {
-  const A = window.ALIMENTI || {}, m = mg.m, out = [], g = giornoDiario(data);
+  const A = window.ALIMENTI || {}, m = mg.m, g = giornoDiario(data), PZ = window.PESO_PZ || {};
   let slots = momentiGiorno(data).filter(p => !pastoPassato(data, p));
   if (!slots.length && momentiGiorno(data).includes("cena")) slots = ["cena"];   // a cena passata si riequilibra la cena
+  // «A pranzo:», «Allo spuntino:», «Al pre-workout:»: si capisce subito dove si fa
+  const pref = (p) => { const n = nomePasto(p, data); return /^spuntino/.test(n) ? `Allo ${n}: ` : /^pre-workout/.test(n) ? `Al ${n}: ` : /^dopo/.test(n) ? `${n.charAt(0).toUpperCase() + n.slice(1)}: ` : `A ${n}: `; };
+  const nm = (n) => esc(n.toLowerCase());
+  const fonteDi = (macro, a) => macro === "grassi" ? a && a[3] >= 30 : fonteCarbo(a) || (a && a[2] >= 25);   // anche pane, piadine e wraps proteici: sono carboidrati
+  const piu = [], scambi = [];
+  // 1) senza toccare le proteine: un po' di più del carboidrato (o del grasso) che c'è già nel pasto, quanto ci sta nelle calorie che restano
+  mg.squil.forEach(s => {
+    const col = s.macro === "grassi" ? 3 : 2, kcalLibere = Math.max(0, m.kcal);
+    g.pasti.forEach((p, pi) => {
+      if (!slots.includes(p.pasto)) return;
+      (p.ingredienti || []).forEach((ing, ii) => {
+        const a = A[ing.nome], q = grammiIng(ing);
+        if (!fonteDi(s.macro, a) || ing.unita === "q.b." || !(q > 0) || (a[1] >= 15 && a[2] < 25)) return;
+        const frutto = PZ[ing.nome] >= 60, passo = frutto ? PZ[ing.nome] / 2 : s.macro === "grassi" ? 2 : 5;
+        const gg = Math.floor(Math.min(s.g * 100 / a[col], kcalLibere * 100 / a[0], Math.max(q * 0.6, s.macro === "grassi" ? 10 : 30)) / passo) * passo;   // olio da 4 g: fino a +10 g, non +2
+        if (!(gg > 0)) return;
+        const d = macroDi(ing.nome, gg);
+        if (d[s.macro === "grassi" ? "grassi" : "carboidrati"] < (s.macro === "grassi" ? 2 : 4)) return;
+        if (s.macro === "grassi" ? d.carboidrati > Math.max(0, m.carboidrati) + 3 : d.grassi > Math.max(0, m.grassi) + 1) return;
+        const nuova = Math.round(q + gg);
+        piu.push({ key: `${p.pasto}|por|${pi}|${ii}|${nuova}`, testa: `${pref(p.pasto)}<b>${nm(ing.nome)}</b> da ${Math.round(q)} a <b>${nuova} g</b>`, d, _p: -d[s.macro === "grassi" ? "grassi" : "carboidrati"] });
+      });
+    });
+  });
+  // 2) scambi: un po' meno di una fonte di proteine vera (pollo, pesce, yogurt… non pane, piadine o wraps proteici, che sono carboidrati)
+  //    e, nello stesso pasto, di più del carboidrato che c'è già (riso da 80 a 155 g); solo se non c'è, se ne aggiunge uno
   const eccP = Math.max(0, -m.proteine);
-  if (eccP < 8) return out;
-  g.pasti.forEach((p, pi) => {
+  if (eccP >= 8) g.pasti.forEach((p, pi) => {
     if (!slots.includes(p.pasto)) return;
     const tipo = tipoFontiPasto(data, p.pasto);
     (p.ingredienti || []).forEach((ing, ii) => {
       const a = A[ing.nome], q = grammiIng(ing);
-      if (!a || ing.unita === "q.b." || !(a[1] >= 15) || !(q >= 60)) return;   // solo fonti di proteine vere
+      if (!a || ing.unita === "q.b." || !(a[1] >= 15) || a[2] >= 25 || !(q >= 60)) return;
       const ridG = Math.min(Math.round(q * 0.4 / 5) * 5, Math.floor(eccP * 100 / a[1] / 5) * 5);
       if (ridG < 20) return;
       const lib = macroDi(ing.nome, ridG), nuova = Math.round(q - ridG);
       mg.squil.forEach(s => {
+        const col = s.macro === "grassi" ? 3 : 2, chiave = s.macro === "grassi" ? "grassi" : "carboidrati";
+        const prova = (nome, gg) => { const add = macroDi(nome, gg), d = { kcal: add.kcal - lib.kcal, proteine: add.proteine - lib.proteine, carboidrati: add.carboidrati - lib.carboidrati, grassi: add.grassi - lib.grassi };
+          if (d.kcal > m.kcal + 5 || (s.macro === "grassi" && d.carboidrati > Math.max(0, m.carboidrati) + 3) || (s.macro === "carboidrati" && d.grassi > Math.max(0, m.grassi) + 1)) return null;
+          return { add, d }; };
+        const jj = (p.ingredienti || []).findIndex((x, k) => k !== ii && fonteDi(s.macro, A[x.nome]) && x.unita !== "q.b." && !(A[x.nome][1] >= 15 && A[x.nome][2] < 25) && grammiIng(x) > 0);
+        if (jj >= 0) {   // c'è già: si aumenta quello
+          const x = p.ingredienti[jj], qx = grammiIng(x), ax = A[x.nome], passo = PZ[x.nome] >= 60 ? PZ[x.nome] / 2 : s.macro === "grassi" ? 2 : 5;
+          for (let gg = Math.floor(Math.min(Math.max(qx * 1.2, s.macro === "grassi" ? 15 : 50), Math.min(s.g, 25) * 100 / ax[col]) / passo) * passo; gg >= passo; gg -= passo) {
+            const r = prova(x.nome, gg); if (!r) continue;
+            if (r.add[chiave] < Math.min(s.g * 0.4, 8)) break;
+            const nx = Math.round(qx + gg);
+            scambi.push({ key: `${p.pasto}|sc2|${pi}|${ii}|${nuova}|${jj}|${nx}`, testa: `${pref(p.pasto)}<b>${nm(ing.nome)}</b> da ${Math.round(q)} a <b>${nuova} g</b> e <b>${nm(x.nome)}</b> da ${Math.round(qx)} a <b>${nx} g</b>`, d: r.d, _p: Math.abs(r.add[chiave] - s.g) });
+            break;
+          }
+          return;
+        }
         const fonti = s.macro === "grassi" ? (tipo === "pre" ? [] : FONTI_GRASSI) : (FONTI_CARBO_PASTO[tipo] || []);
-        const col = s.macro === "grassi" ? 3 : 2;
         for (const [nome, massimo] of fonti) {
-          if (!A[nome] || MAI_CONSIGLIATI.test(nome)) continue;
+          if (!A[nome] || MAI_CONSIGLIATI.test(nome) || (typeof alimentoEscluso === "function" && alimentoEscluso(nome))) continue;
           for (let gg = Math.min(massimo, Math.max(5, Math.ceil(Math.min(s.g, 20) * 100 / A[nome][col] / 5) * 5)); gg >= 5; gg -= 5) {
-            const add = macroDi(nome, gg), d = { kcal: add.kcal - lib.kcal, proteine: add.proteine - lib.proteine, carboidrati: add.carboidrati - lib.carboidrati, grassi: add.grassi - lib.grassi };
-            if (d.kcal > m.kcal + 5 || (s.macro === "grassi" && d.carboidrati > Math.max(0, m.carboidrati) + 3) || (s.macro === "carboidrati" && d.grassi > Math.max(0, m.grassi) + 1)) continue;
-            if ((s.macro === "grassi" ? add.grassi : add.carboidrati) < Math.min(s.g * 0.4, 8)) break;
-            out.push({ key: `${p.pasto}|sco|${pi}|${ii}|${nuova}|${nome}|${gg}`, testa: `Porta <b>${esc(ing.nome.toLowerCase())}</b> da ${Math.round(q)} a <b>${nuova} g</b> e aggiungi <b>${gg} g di ${esc(nome.toLowerCase())}</b>`, d, _p: Math.abs((s.macro === "grassi" ? add.grassi : add.carboidrati) - s.g) });
+            const r = prova(nome, gg); if (!r) continue;
+            if (r.add[chiave] < Math.min(s.g * 0.4, 8)) break;
+            scambi.push({ key: `${p.pasto}|sco|${pi}|${ii}|${nuova}|${nome}|${gg}`, testa: `${pref(p.pasto)}<b>${nm(ing.nome)}</b> da ${Math.round(q)} a <b>${nuova} g</b> e aggiungi <b>${gg} g di ${nm(nome)}</b>`, d: r.d, _p: Math.abs(r.add[chiave] - s.g) });
             break;
           }
         }
       });
     });
   });
-  return out.sort((x, y) => x._p - y._p).filter((x, i, arr) => arr.findIndex(z => z.key === x.key) === i).slice(0, 4);
+  const unici = (l) => l.filter((x, i, arr) => arr.findIndex(z => z.key === x.key) === i);
+  const p1 = unici(piu.sort((x, y) => x._p - y._p)).slice(0, 2);
+  const perPasto = new Set(), sc = unici(scambi.sort((x, y) => x._p - y._p)).filter(x => { const k = x.key.split("|")[0]; if (perPasto.has(k)) return false; perPasto.add(k); return true; });   // uno scambio per pasto
+  return p1.concat(sc).slice(0, 4);
 }
 function cosaAggiungereHTML() {
   const data = dataDiario, sp = !giornataPronta(data) ? scartoPasti(data) : null;
@@ -1963,6 +2008,11 @@ function applicaMossaCosa(data, key) {
     delete x.auto; rinominaLibero(x, ingrPrima);
     const y = { nome: d, pasto: p, passaggi: [], ingredienti: [{ nome: d, qta: +e, unita: "g", lock: true, cercato: d }] };
     aggiornaMacro(y); g.pasti.push(y);
+  } else if (tipo === "sc2") {   // riequilibra: meno della fonte proteica e più del carboidrato (o grasso) già nello stesso pasto
+    const x = g.pasti[+a], ing = x && (x.ingredienti || [])[+b], ing2 = x && (x.ingredienti || [])[+d]; if (!ing || !ing2) return false;
+    const ingrPrima = clone(x.ingredienti), riga = (i, q) => ({ nome: i.nome, qta: q, unita: UNITA_LIQUIDI.test(i.nome) ? "ml" : "g", lock: true, cercato: i.cercato || i.nome });
+    x.ingredienti[+b] = riga(ing, +c); x.ingredienti[+d] = riga(ing2, +e);
+    delete x.auto; rinominaLibero(x, ingrPrima);
   } else if (tipo === "lig") {
     const x = { nome: `${a} con ${String(c).toLowerCase()}`, pasto: p, passaggi: [], ingredienti: [{ nome: a, qta: +b, unita: "g", lock: true, cercato: a }, { nome: c, qta: +d, unita: "g", lock: true, cercato: c }] };
     aggiornaMacro(x); g.pasti.push(x);
@@ -1977,25 +2027,18 @@ function applicaMossaCosa(data, key) {
   scriviGiorno(data, g);
   return prima;
 }
-// Calorie che mancano per pasti già passati e lasciati vuoti (es. «Compila» alle 17: colazione e pranzo non si riempiono):
-// lo si dice, con i nomi dei pasti da toccare per segnarli (forse li hai mangiati e non li hai scritti)
-function pastiVuotiPassatiHTML(data) {
-  const g = giornoDiario(data);
-  const vuoti = momentiGiorno(data).filter(p => !g.pasti.some(x => x.pasto === p) && pastoPassato(data, p));
-  if (!vuoti.length) return "";
-  const link = (p) => `<button class="nota-pasto" data-oggi-momento="${p}">${esc(nomePasto(p, data).toLowerCase())}</button>`;
-  if (vuoti.length === 1) {
-    const f = /^(colazione|merenda|cena)$/i.test(nomePasto(vuoti[0], data)) ? "a" : "o";
-    return `: ${link(vuoti[0])} è vuot${f}. Se l'hai mangiat${f}, toccal${f} e segnal${f}.`;
-  }
-  return `: ${vuoti.slice(0, -1).map(link).join(", ")} e ${link(vuoti[vuoti.length - 1])} sono vuoti. Se li hai mangiati, toccali e segnali.`;
+// sotto l'avviso dei macro: quante calorie mancano ancora all'obiettivo del giorno. Un pasto passato e vuoto non si commenta:
+// se non l'hai segnato, vuol dire che non l'hai fatto
+function notaPastiVuotiHTML(data) {
+  const T = targetData(data), manca = mancaData(data);
+  return manca.kcal > T.kcal * 0.05 ? `<p class="nota">Mancano <b>${manca.kcal} kcal</b></p>` : "";
 }
 function notaFineGiornataHTML(data) {
   const T = targetData(data);
   const manca = mancaData(data);
   const sm = situazioneMacro(data);
   if (sm && (sm.sopraC || sm.sopraG || sm.indietroP || sm.finitiC || sm.raggiunti) && !sopraKcal(manca)) { // i macro li dicono già gli avvisi: qui solo le calorie
-    return manca.kcal > T.kcal * 0.05 ? `<p class="nota">Mancano <b>${manca.kcal} kcal</b>${pastiVuotiPassatiHTML(data)}</p>` : "";
+    return manca.kcal > T.kcal * 0.05 ? `<p class="nota">Mancano <b>${manca.kcal} kcal</b></p>` : "";
   }
   if (sopraKcal(manca))
     return "";   // l'avviso «Sopra di X kcal ›» di Oggi apre già i rimedi
@@ -2005,8 +2048,6 @@ function notaFineGiornataHTML(data) {
   // calorie finite ma un macro che manca: non si aggiunge niente (sforeresti), si scambia un alimento della cena
   if (sg && manca.kcal < 60 && !sopraKcal(manca))
     return `<p class="nota">Calorie finite · mancano ~${sg.manca} g di ${NOMI_MACRO[sg.macro]}</p>`;
-  const vuoti = manca.kcal > T.kcal * 0.05 ? pastiVuotiPassatiHTML(data) : "";
-  if (vuoti) return `<p class="nota">Mancano <b>${manca.kcal} kcal</b>${vuoti}</p>`;
   return `<p class="nota">${manca.kcal > 0 ? `Mancano <b>${manca.kcal} kcal</b>` : "Calorie ok"}${sg ? ` · ~${sg.manca} g di ${NOMI_MACRO[sg.macro]}` : ""}</p>`;
 }
 
@@ -2199,7 +2240,7 @@ function renderOggi() {
       </div>
     </div>
     <div class="oggi-pasti">${righe}
-      ${avvisoOggi || (giornataPronta(data) && mancaGiornata(data).ok ? `<p class="nota ok">✅ Giornata in linea</p>` : !prox && !giornataPronta(data) ? notaFineGiornataHTML(data) : "")}
+      ${avvisoOggi ? avvisoOggi + notaPastiVuotiHTML(data) : (giornataPronta(data) && mancaGiornata(data).ok ? `<p class="nota ok">✅ Giornata in linea</p>` : !prox && !giornataPronta(data) ? notaFineGiornataHTML(data) : "")}
       <div class="oggi-azioni">
         ${(() => {   // un solo comando alla volta: se c'è qualcosa da riempire "Compila", altrimenti "Cambia menu" (anche se i pasti li hai scritti tu)
           if (data < oggiISO()) return "";   // «Compila» e «Cambia menu» ci sono per tutti: senza ricettario compongono i pasti con alimenti singoli

@@ -718,7 +718,7 @@ const ALIMENTI_ELABORATI = {
 };
 Object.entries(ALIMENTI_ELABORATI).forEach(([n, v]) => { if (!ALIMENTI[n]) { ALIMENTI[n] = v.slice(0, 4); NUTRIENTI_EXTRA[n] = v.slice(4, 8); } });
 // "Kefir" e "Kefir magro" restano per i dati salvati in passato, ma non compaiono più nelle ricerche: ora c'è "Kefir bianco" (0% grassi)
-["Kefir", "Kefir magro"].forEach(n => { if (ALIMENTI[n]) { [ALIMENTI, NUTRIENTI_EXTRA].forEach(o => { const v = o[n]; if (v) { delete o[n]; Object.defineProperty(o, n, { value: v, enumerable: false, writable: true, configurable: true }); } }); } });
+["Kefir", "Kefir magro", "Proteine vegetali in polvere (pisello)"].forEach(n => { if (ALIMENTI[n]) { [ALIMENTI, NUTRIENTI_EXTRA].forEach(o => { const v = o[n]; if (v) { delete o[n]; Object.defineProperty(o, n, { value: v, enumerable: false, writable: true, configurable: true }); } }); } });
 // peso di un pezzo (base per contarli a "pz"; per gli altri si parte dai grammi)
 Object.assign(PESO_PZ, {
   "Polpette di manzo": 30, "Polpette di pollo o tacchino": 30, "Gyoza": 25, "Involtini primavera": 80, "Nigiri": 30, "Maki": 20, "Uramaki": 28,

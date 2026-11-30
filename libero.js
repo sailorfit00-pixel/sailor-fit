@@ -441,9 +441,28 @@ function rirenderLibero() {
   const sc = sheet ? sheet.scrollTop : 0;
   const pagina = !!(cb && (cb.ignoto || cb.ignotoNuovo || cb.scansione)), cambiata = !!cb && cb._pagina !== pagina;   // entrando o uscendo dal nuovo alimento si riparte dall'alto
   if (cb) cb._pagina = pagina;
+  // l'elemento che hai appena toccato (＋/−, quantità, riga) resta fermo sotto il dito: se sopra cambia qualcosa (consiglio, avviso, totali)
+  // non basta rimettere lo stesso scrollTop, la schermata «salterebbe»
+  const anc = !cambiata && sheet ? ancoraLibero(sheet) : null;
   document.getElementById("modal-content").innerHTML = corpoPasto(liberoHTML());
   const s2 = document.querySelector(".modal-sheet");
   if (s2) s2.scrollTop = cambiata ? 0 : sc;
+  if (s2 && anc) { const el = s2.querySelector(anc.sel); if (el) { const d = el.getBoundingClientRect().top - anc.top; if (Math.abs(d) > 1) s2.scrollTop += d; } }
+}
+let _toccatoLibero = null, _toccatoQuando = 0;
+document.addEventListener("pointerdown", (e) => { const t = e.target.closest && e.target.closest(".modal-sheet [data-lib-step], .modal-sheet [data-lib-qta], .modal-sheet [data-voce-toggle], .modal-sheet [data-grp-toggle], .modal-sheet button, .modal-sheet input, .modal-sheet select");
+  if (t) { _toccatoLibero = t; _toccatoQuando = Date.now(); } }, true);
+function ancoraLibero(sheet) {
+  const a = document.activeElement, cand = [a && sheet.contains(a) && a !== document.body ? a : null, Date.now() - _toccatoQuando < 15000 ? _toccatoLibero : null];
+  for (const el of cand) {
+    if (!el || !el.isConnected || !sheet.contains(el)) continue;
+    const attr = [...el.attributes].filter(x => x.name.startsWith("data-") && x.name !== "data-pz");
+    if (!attr.length) continue;
+    const sel = el.tagName.toLowerCase() + attr.map(x => `[${x.name}="${CSS.escape(x.value)}"]`).join("");
+    try { if (sheet.querySelectorAll(sel).length !== 1) continue; } catch (e) { continue; }
+    return { sel, top: el.getBoundingClientRect().top };
+  }
+  return null;
 }
 // -------- Consiglio furbo mentre componi il pasto: cosa cambiare, in base a come sta andando la giornata --------
 // Oltre agli scambi "più leggeri" delle ricette, qui ci sono anche quelli che spostano i macro: più proteine, meno grassi, meno carboidrati.
@@ -474,7 +493,7 @@ const FAMIGLIE_PROT = [
   ["vegetale", ["Tofu", "Seitan", "Tempeh"]],
   ["carne", ["Manzo magro", "Manzo magro macinato", "Hamburger di manzo", "Vitello magro", "Lonza di maiale", "Salsiccia", "Coniglio", "Agnello (carne magra)"]],
   ["salumi", ["Bresaola", "Prosciutto cotto", "Prosciutto crudo", "Mortadella", "Salumi misti", "Wurstel"]],
-  ["polvere", ["Proteine in polvere", "Proteine vegetali in polvere (pisello)"]],
+  ["polvere", ["Proteine in polvere"]],
 ];
 const famigliaProt = (n) => (FAMIGLIE_PROT.find(([, v]) => v.includes(n)) || [])[0] || null;
 const MACRO_ZERO = { kcal: 0, proteine: 0, carboidrati: 0, grassi: 0 };
@@ -506,7 +525,7 @@ const POOL_SOSTITUZIONE = [
   ["Latte intero", "Latte parzialmente scremato", "Latte scremato", "Bevanda di soia", "Bevanda di avena", "Bevanda di mandorla"],
 ];
 const VERDURE_CONSIGLI = ["Zucchine", "Spinaci", "Broccoli", "Insalata", "Pomodoro", "Carote", "Finocchi", "Cetriolo", "Rucola", "Asparagi", "Fagiolini"];
-const GRAMMI_MAX_FONTI = { "Proteine in polvere": 30, "Proteine vegetali in polvere (pisello)": 30, "Albume": 200, "Yogurt greco 0%": 250, "Yogurt greco intero": 200, "Fiocchi di latte": 200, "Quark magro": 250, "Ricotta": 150, "Petto di pollo": 220, "Fesa di tacchino": 200, "Merluzzo": 250, "Nasello": 250, "Branzino": 200, "Orata": 200, "Tofu": 200, "Ceci cotti": 200, "Lenticchie cotte": 200, "Uova": 220, "Salmone fresco": 180, "Bresaola": 90, "Skyr": 250, "Yogurt di soia": 250 };
+const GRAMMI_MAX_FONTI = { "Proteine in polvere": 30, "Albume": 200, "Yogurt greco 0%": 250, "Yogurt greco intero": 200, "Fiocchi di latte": 200, "Quark magro": 250, "Ricotta": 150, "Petto di pollo": 220, "Fesa di tacchino": 200, "Merluzzo": 250, "Nasello": 250, "Branzino": 200, "Orata": 200, "Tofu": 200, "Ceci cotti": 200, "Lenticchie cotte": 200, "Uova": 220, "Salmone fresco": 180, "Bresaola": 90, "Skyr": 250, "Yogurt di soia": 250 };
 // porzione massima sensata di un alimento: quella scritta sopra, altrimenti dal tipo di alimento (pasta o riso crudi ~130 g, olio 25 g…), mai oltre «resto»
 const tettoFonte = (nome, resto) => GRAMMI_MAX_FONTI[nome] || (() => { try { return (window.ALIMENTI || {})[nome] ? Math.min(resto, Math.max(profiloBase(nome).hi, 25)) : resto; } catch (e) { return resto; } })();
 const FONTI_PROTEINE = {
@@ -740,7 +759,7 @@ function elencoConsigli(c, m) {
   // se nel piatto c'è già una fonte di proteine (pollo, yogurt, uova…) non se ne aggiunge un'altra (carne + pesce non si mischiano): si può solo portarla a una quantità diversa o cambiarla
   if (gap.proteine > 5 && !famDentro.size) aggiungi(protTutte, [30, 40, 50, 60, 70, 90, 100, 120, 150, 180, 200], undefined, "prot");
   else if (principale && manca.prot && gap.proteine > 4) aggiungi(protTutte, [50, 70, 90, 100, 120, 150], undefined, "prot", 1);   // nel piatto serve comunque una fonte di proteine
-  if (gap.proteine > 10 && !famDentro.size && proteinePasto < 12) aggiungi(["Proteine in polvere", "Proteine vegetali in polvere (pisello)"], [20, 25, 30], undefined, "prot");
+  if (gap.proteine > 10 && !famDentro.size && proteinePasto < 12) aggiungi(["Proteine in polvere"], [20, 25, 30], undefined, "prot");
   const aggiungiCarbo = !principale || manca.carbo;   // nei pasti principali non si aggiunge una seconda base di carboidrati (pasta + pane, riso + patate): si porta quella che c'è a un'altra quantità
   if (aggiungiCarbo && principale && manca.carbo && gap.carboidrati > 8 && gap.kcal > 80 && gap.carboidrati <= 15) aggiungi(["Riso integrale cotto", "Patate lesse", "Quinoa cotta", "Pane integrale"], [30, 40, 50, 60, 80, 100], "carbo", "carbo", 1);
   if (aggiungiCarbo && gap.carboidrati > 15 && gap.kcal > 80) aggiungi(principale ? ["Riso integrale cotto", "Patate lesse", "Quinoa cotta", "Pane integrale"] : ["Banana", "Mela", "Fiocchi d'avena", "Pane integrale", "Gallette di riso"], [30, 40, 50, 60, 80, 100, 120, 150, 180, 200], "carbo");   // una sola proposta di carboidrati, non quattro alternative
@@ -973,7 +992,9 @@ const chiavePastoSbl = (c) => c.data + "|" + c.pasto;
 // Il lucchetto vale solo quando RIAPRI un pasto passato: mentre lo stai componendo (bozza) o subito dopo averlo salvato resta modificabile
 // (_creatoOra: il pasto era vuoto quando hai aperto il pannello, quindi lo stai scrivendo adesso)
 // con qualcosa da aggiungere (dettato, copiato, «C'è già… sommo?») il lucchetto non si chiude: altrimenti mancherebbe ✓ Aggiungi
-const pastoBloccato = (c) => !!(c && c.vivo && c.items && c.items.length && !c.bozza && !c._creatoOra && !c.doppione && !c.items.some(i => i.nuovo) && typeof pastoPassato === "function" && pastoPassato(c.data, c.pasto) && !pastiSbloccati.has(chiavePastoSbl(c)));
+// 30/11: niente più lucchetto (dava fastidio sbloccarlo ogni volta): ogni pasto, anche passato, si modifica subito
+const LUCCHETTO_PASTI = false;
+const pastoBloccato = (c) => LUCCHETTO_PASTI && !!(c && c.vivo && c.items && c.items.length && !c.bozza && !c._creatoOra && !c.doppione && !c.items.some(i => i.nuovo) && typeof pastoPassato === "function" && pastoPassato(c.data, c.pasto) && !pastiSbloccati.has(chiavePastoSbl(c)));
 function ribloccaPasti() { pastiSbloccati.clear(); }
 // Annulla di un ingrediente tolto: lo rimette direttamente nel diario (anche se il pannello è chiuso)
 // - riga libera: nel piatto libero del pasto (si crea se non c'è più)
@@ -1334,7 +1355,7 @@ function liberoHTML() {
     ? x.ks.forEach(k => schede.push({ t: quando(k), k, html: voceHTML(k) }))
     : schede.push({ t: Math.min(...x.ks.map(quando)), k: Math.min(...x.ks), html: ricettaHTML(x.grp, x.html) }));
   schede.sort((p, q) => (q.t === p.t ? 0 : q.t > p.t ? 1 : -1) || (q.k - p.k));
-  const righe = !schede.length ? "" : `<div class="pm-sezione${bloccato ? " bloccato" : ""}"><p class="pm-tot"><span>Già mangiato${bloccato ? ` <button class="pm-lucchetto" data-lib-sblocca aria-label="Pasto passato: tocca per sbloccare">🔒</button>` : pastoPassatoC(c) && c.items.length && !c.bozza && !c._creatoOra ? ` <button class="pm-lucchetto aperto" data-lib-riblocca aria-label="Pasto sbloccato: tocca per bloccarlo di nuovo">🔓</button>` : ""}</span><span class="pm-kcal"><b>${kcalTot} kcal</b>${T.kcal > 0 ? `<em> / ${Math.round(T.kcal)} kcal</em>` : ""}</span></p>${schede.map(x => x.html).join("")}</div>`;   // le kcal del pasto rispetto a quelle previste
+  const righe = !schede.length ? "" : `<div class="pm-sezione${bloccato ? " bloccato" : ""}"><p class="pm-tot"><span>Già mangiato${bloccato ? ` <button class="pm-lucchetto" data-lib-sblocca aria-label="Pasto passato: tocca per sbloccare">🔒</button>` : LUCCHETTO_PASTI && pastoPassatoC(c) && c.items.length && !c.bozza && !c._creatoOra ? ` <button class="pm-lucchetto aperto" data-lib-riblocca aria-label="Pasto sbloccato: tocca per bloccarlo di nuovo">🔓</button>` : ""}</span><span class="pm-kcal"><b>${kcalTot} kcal</b>${T.kcal > 0 ? `<em> / ${Math.round(T.kcal)} kcal</em>` : ""}</span></p>${schede.map(x => x.html).join("")}</div>`;   // le kcal del pasto rispetto a quelle previste
 
   const ignoto = (c.ignoto || c.ignotoNuovo) ? `<div class="lib-ignoto pagina${c.ignotoCodice ? " da-codice" : ""}">
       ${c.ignotoNuovo && !c.ignoto && !c.modificaAl ? `<p class="hint">Fotografa la tabella nutrizionale: i valori si compilano da soli. Controllali e salva.</p>` : c.ignotoNuovo && !c.ignoto ? "" : c.ignotoCodice ? `<p class="hint">Codice ${esc(c.ignotoCodice)} · controlla i valori e salva.</p>`

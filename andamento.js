@@ -267,7 +267,7 @@ function tabellaSettimaneHTML(giorni) {
       const ps = pesi.filter(p => p.data >= gr.lun && p.data <= fin);
       const km = c.length ? Math.round(media(c.map(g => g.t.kcal))) : null;
       const kt = c.length ? Math.round(media(c.map(g => g.T.kcal))) : null;
-      return `<tr><td>${fmtData(gr.giorni[0].data)}</td><td>${gr.giorni.filter(g => g.registrato).length}/${gr.giorni.filter(g => !g.futuro).length}</td>
+      return `<tr><td>${fmtData(gr.giorni[0].data)}</td><td>${gr.giorni.filter(g => g.registrato && !g.futuro).length}/${gr.giorni.filter(g => !g.futuro).length}</td>
         <td>${km === null ? "—" : `<span class="${km > kt * 1.05 ? "t-warn" : km < kt * 0.85 ? "t-low" : "t-ok"}">${km}</span>`}</td>
         <td>${c.length ? Math.round(media(c.map(g => g.t.proteine))) + " g" : "—"}</td>
         <td>${ps.length ? fmtKg(media(ps.map(p => p.kg))) : "—"}</td></tr>`;
@@ -382,7 +382,7 @@ function andamentoHTML() {
     </div>
     <div class="oggi-nav">
       <button class="nav-btn" data-and-off="-1" aria-label="Periodo precedente">‹</button>
-      <div class="oggi-data"><b>${titoloPeriodo(date)}</b><span>${periodoAnd === "giorno" ? `${offsetAnd >= -1 ? fmtGiornoLungo(date[0]) + " · " : ""}${TIPI_GIORNATA[giornoDiario(date[0]).tipo].icone} ${esc(TIPI_GIORNATA[giornoDiario(date[0]).tipo].label)}` : (() => { const n = giorni.filter(g => g.registrato).length; return n === 1 ? "1 giorno registrato" : `${n} giorni registrati`; })()}</span></div>
+      <div class="oggi-data"><b>${titoloPeriodo(date)}</b><span>${periodoAnd === "giorno" ? `${offsetAnd >= -1 ? fmtGiornoLungo(date[0]) + " · " : ""}${TIPI_GIORNATA[giornoDiario(date[0]).tipo].icone} ${esc(TIPI_GIORNATA[giornoDiario(date[0]).tipo].label)}` : (() => { const n = giorni.filter(g => g.registrato && g.data <= oggiISO()).length; return n === 1 ? "1 giorno registrato" : `${n} giorni registrati`; })()}</span></div>
       <button class="nav-btn" data-and-off="1" aria-label="Periodo successivo" ${offsetAnd >= maxOffsetAnd() ? "disabled" : ""}>›</button>
     </div>
     ${periodoAnd === "giorno" ? giornoHTML(giorni[0]) : `

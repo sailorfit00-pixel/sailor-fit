@@ -179,6 +179,7 @@ if (window.visualViewport) {
   const vv = window.visualViewport, root = document.documentElement;
   // altezza visibile senza tastiera: la più grande vista finché nessun campo è attivo (su alcuni iPhone anche innerHeight si accorcia con la tastiera)
   let altezzaPiena = Math.max(vv.height, window.innerHeight);
+  let _campoVisto = null, _altezzaVista = 0;   // ultimo campo già portato in vista (e con che tastiera)
   window.addEventListener("orientationchange", () => { altezzaPiena = 0; });
   const aggiornaTastiera = () => {
     const campo = document.activeElement && /^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName) && !/^(checkbox|radio|button|file|range|color)$/.test(document.activeElement.type);
@@ -192,8 +193,12 @@ if (window.visualViewport) {
     root.style.setProperty("--vv-top", `${Math.round(vv.offsetTop)}px`);
     document.body && document.body.classList.toggle("tastiera", aperta);
     // il campo in cui scrivi resta visibile dentro il pannello (sopra la tastiera e sopra i tasti in fondo)
-    if (aperta && pannello) {
-      const el = document.activeElement, sh = el && el.closest && el.closest(".modal-sheet");
+    // solo quando la tastiera si apre (o cambia campo/altezza): mentre scorri l'elenco con la tastiera aperta non ti riporta su (bug ricette «pancake»)
+    const el0 = aperta && pannello ? document.activeElement : null, chiave = el0 ? Math.round(vv.height / 40) : 0;
+    const nuovo = el0 && (el0 !== _campoVisto || chiave !== _altezzaVista);
+    _campoVisto = el0; _altezzaVista = chiave;
+    if (nuovo) {
+      const el = el0, sh = el && el.closest && el.closest(".modal-sheet");
       if (sh) { const r = el.getBoundingClientRect(), rs = sh.getBoundingClientRect();
         if (r.top < rs.top + 8 || r.bottom > rs.bottom - 80) sh.scrollTop += r.top - rs.top - Math.min(90, rs.height / 4); }
     }
@@ -207,6 +212,9 @@ if (window.visualViewport) {
   // la tastiera si apre con un'animazione (e Safari scorre dopo): si ricontrolla più volte
   document.addEventListener("focusin", () => [60, 300, 600, 1000].forEach(t => setTimeout(aggiornaTastiera, t)));
   document.addEventListener("focusout", () => { setTimeout(aggiornaTastiera, 300); setTimeout(aggiornaTastiera, 700); });
+  // elenco delle ricette: quando inizi a scorrerlo dopo aver scritto (es. «pancake»), la tastiera si chiude e lasci tutto lo schermo all'elenco
+  document.addEventListener("touchmove", (e) => { const a = document.activeElement;
+    if (a && a.id === "cerca-ingredienti" && e.target !== a && e.target.closest && e.target.closest(".modal-sheet")) a.blur(); }, { passive: true });
   // ricontrollo dopo ogni tocco: su iPhone la tastiera a volte si chiude senza avvisare (e il pannello restava alto, con una striscia vuota sotto)
   document.addEventListener("touchend", () => setTimeout(aggiornaTastiera, 400), { passive: true });
 }

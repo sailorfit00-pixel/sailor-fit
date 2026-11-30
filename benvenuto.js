@@ -268,8 +268,10 @@ function qzRender() {
   if (q.t === "intro") h += `<button class="btn-link qz-backup" data-azione="ripristina">Hai già usato l'app? Ripristina un backup ›</button>`;
   const ultimo = q.t === "riepilogo";
   h += `<div class="qz-foot"><button class="btn block" id="qz-avanti" ${qzValido(q) ? "" : "disabled"}>${ultimo ? (qz.rifai ? "✓ Inizia" : "Avanti →") : q.t === "intro" ? "Iniziamo →" : qzFacoltativo(q) && qzVuoto(q) && !(q.altro && String(R[q.altro] || "").trim()) ? "Salta →" : "Avanti →"}</button>${qzDopoPeso(q) || q.k === "obiettivo" ? `<button class="btn-link qz-salta-tutto" id="qz-salta-tutto" ${qzValido(q) ? "" : "disabled"}>${qz.rifai ? "Salta il resto e salva ›" : "Salta il resto e inizia ›"}</button>` : ""}</div>`;
-  box.innerHTML = h;
-  const sh = document.querySelector(".modal-sheet"); if (sh) sh.scrollTop = 0;
+  // stessa domanda (hai toccato una risposta): la pagina resta dov'era, niente salto in cima. Domanda nuova: si parte dall'alto
+  const sh = document.querySelector(".modal-sheet"), stessa = qz._resa === qz.step, y = sh ? sh.scrollTop : 0;
+  box.innerHTML = h; qz._resa = qz.step;
+  if (sh) sh.scrollTop = stessa ? y : 0;
   if (sh) sh.classList.toggle("qz-sheet-intro", q.t === "intro");
   const inp = document.getElementById("qz-inp"); if (inp && !v) setTimeout(() => { try { inp.focus(); } catch (e) {} }, 150);
 }

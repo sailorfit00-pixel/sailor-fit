@@ -2540,4 +2540,5 @@ html[data-tema="chiaro"] .levetta:not(.on) { background: #d9dde1; }
 #spesa .lib-del[hidden] { display: none !important; }   /* serve solo allo swipe a sinistra */
 
 /* «Mancano N kcal: colazione e pranzo sono vuoti»: i nomi dei pasti si toccano per aprirli */
-.nota .nota-pasto { display: inline; padding: 0; margin: 0; min-height: 0; height: auto; border: 0; background: none; font: inherit; line-height: inherit; vertical-align: baseline; color: var(--lilla); font-weight: 600; text-decoration: underline dotted; text-underline-offset: 3px; cursor: pointer; }
+/* fotocamera del codice a barre aperta: Detta sparisce (il pollice sul 📸 Scatta non deve far partire il microfono) */
+body:has(#scan-video) .tabbar .tab-detta, body:has(.scan-stato) .tabbar .tab-detta { visibility: hidden; pointer-events: none; }
