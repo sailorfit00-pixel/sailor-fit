@@ -575,7 +575,7 @@ function apriPastoDiario(data, idx = null, pastoIniz = null) {
     // quando il pasto è vuoto: idee dal ricettario (i mangiati di recente si aprono toccando la barra di ricerca)
     idee: () => { const ric = ideeBloccoHTML(liberoCtx, "💡 Idee", null); return consiglioFurboHTML(liberoCtx, { kcal: 0, proteine: 0, carboidrati: 0, grassi: 0 }) + (ric || alimentiIdeaHTML(liberoCtx)); },   // nessuna ricetta che ci stia: almeno gli alimenti singoli giusti
     tutteRicette: true,
-    titolo: () => `${ICONA_PASTO[ctx.pasto]} ${NomePasto(ctx.pasto, data)}`,
+    titolo: () => `${ICONA_PASTO[ctx.pasto]} ${NomePasto(ctx.pasto, data)}${data === oggiISO() ? "" : data === addGiorniISO(oggiISO(), -1) ? " di ieri" : data === addGiorniISO(oggiISO(), 1) ? " di domani" : " · " + fmtGiornoLungo(data)}`,   // un altro giorno (detto «ieri a cena…» o scelto con le frecce): si vede quale
   };
   const r = caricaItemiVivi(data, pastoIniz);
   ctx.gruppi = r.gruppi;
@@ -1443,11 +1443,18 @@ function completaProteine(data, slot) {
       || prova(g => { const n = primoNonEscluso(["Yogurt greco 0%", "Skyr", "Yogurt di soia", "Edamame"]); if (!n) return false; const p = g.pasti.find(x => slot.has(x.pasto) && x.auto && ["spuntino", "mattina", "sera", "colazione"].includes(x.pasto) && !(x.ingredienti || []).some(i => i.nome === n)); if (!p) return false; p.ingredienti.push({ nome: n, qta: 50, unita: "g", lock: true, cercato: n }); return true; })
       // 3) albume a pranzo o a cena
       || prova(g => { const n = primoNonEscluso(["Albume", "Tofu", "Lenticchie cotte"]); if (!n) return false; const p = g.pasti.find(x => slot.has(x.pasto) && x.auto && ["cena", "pranzo"].includes(x.pasto) && !(x.ingredienti || []).some(i => i.nome === n)); if (!p) return false; p.ingredienti.push({ nome: n, qta: n === "Lenticchie cotte" ? 80 : 60, unita: "g", lock: true, cercato: n }); return true; })
-      // 4) senza latticini o senza uova (vegani, intolleranti): proteine in polvere a colazione o in uno spuntino (20 g, al massimo 30)
-      || (senzaLatteUova && prova(g => { const n = primoNonEscluso(["Proteine in polvere"]); if (!n) return false;
+      // 4) senza latticini o senza uova (vegani, intolleranti): proteine in polvere a colazione o in uno spuntino (20 g, al massimo 30).
+      //    Le proteine vegetali in polvere solo a chi non mangia soia (con la soia bastano yogurt e bevanda di soia)
+      || (senzaLatteUova && prova(g => { const n = primoNonEscluso(cEscl.has("soia") ? ["Proteine in polvere", "Proteine vegetali in polvere"] : ["Proteine in polvere"]); if (!n) return false;
+        // al massimo 2 porzioni (30 g l'una) in un giorno, e solo i grammi che servono (le proteine non devono andare oltre)
+        const usati = g.pasti.flatMap(p => p.ingredienti || []).filter(x => x.nome === n), tot = usati.reduce((t, x) => t + x.qta, 0), gap = mancaData(data).proteine;
+        if (gap < 6 || tot >= 60) return false;
+        const qta = Math.max(10, Math.min(20, 60 - tot, Math.round(gap / (A[n][1] / 100) / 5) * 5));
         for (const p of g.pasti) { if (!(slot.has(p.pasto) && p.auto && ["colazione", "mattina", "spuntino", "sera"].includes(p.pasto))) continue;
           const i = (p.ingredienti || []).find(x => x.nome === n);
-          const fatto = !i ? (p.ingredienti.push({ nome: n, qta: 20, unita: "g", lock: true, cercato: n }), true) : i.qta + 10 <= 30 ? (i.qta += 10, true) : false;
+          if (!i && usati.length >= 2) continue;
+          const piu = Math.min(10, qta);
+          const fatto = !i ? (p.ingredienti.push({ nome: n, qta, unita: "g", lock: true, cercato: n }), true) : i.qta + piu <= 30 ? (i.qta += piu, true) : false;
           if (!fatto) continue;
           // per fargli posto: un po' meno della base di carboidrati più grande della giornata (riso, patate, avena…)
           let cb = null; g.pasti.forEach(q => { if (!(slot.has(q.pasto) && q.auto)) return; (q.ingredienti || []).forEach(x => { const a = A[x.nome]; if (a && a[2] >= 15 && x.unita === "g" && x.qta >= 80 && (!cb || x.qta * a[2] > cb.qta * A[cb.nome][2])) cb = x; }); });
@@ -2351,8 +2358,13 @@ function cambiaGiornoDiario(delta) {
   const iso = d.toISOString().slice(0, 10);
   if (iso > addGiorniISO(oggiISO(), 60)) return; // si può guardare e pianificare avanti fino a 2 mesi
   dataDiario = iso;
+  // se il giorno nuovo è più corto la pagina non si accorcia: altrimenti, scesi in basso, tutto salterebbe su.
+  // Lo spazio in più se ne va quando torni in cima
+  const cont = document.getElementById("oggi");
+  if (cont && scrollY > 0) cont.style.minHeight = Math.max(cont.offsetHeight, parseFloat(cont.style.minHeight) || 0) + "px";
   renderOggi();
 }
+addEventListener("scroll", () => { if (scrollY < 5) { const cont = document.getElementById("oggi"); if (cont && cont.style.minHeight) cont.style.minHeight = ""; } }, { passive: true });
 
 // -------- Viste: Oggi (principale) / Piano settimana --------
 // (resta una sola vista: Oggi)
@@ -2475,9 +2487,9 @@ document.addEventListener("DOMContentLoaded", () => {
   document.getElementById("modal-content").addEventListener("click", (e) => {
     const st = e.target.closest("[data-scegli-allen-sett]");
     if (st) {
-      const i = +st.dataset.scegliAllenSett;
+      const i = +st.dataset.scegliAllenSett, shp = document.querySelector(".modal-sheet"), sc = shp ? shp.scrollTop : 0;   // tornando al profilo si resta dove eri
       apriSceltaAllenamenti(`Di solito il ${["lunedì", "martedì", "mercoledì", "giovedì", "venerdì", "sabato", "domenica"][i]}`, leggiTipi()[i],
-        (k) => { const t = leggiTipi(); t[i] = k; salvaTipi(t); }, () => { riapriProfilo(); renderOggi(); });
+        (k) => { const t = leggiTipi(); t[i] = k; salvaTipi(t); }, () => { riapriProfilo(sc); renderOggi(); });
       return;
     }
     if (!sceltaAllen) return;

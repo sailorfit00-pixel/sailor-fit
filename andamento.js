@@ -349,7 +349,7 @@ function giornoHTML(g) {
     <button class="btn-sec block" data-and-apri-diario="${g.data}">Apri questo giorno nel diario</button>`;
 }
 
-// Chi ha registrato meno di 3 giorni: al posto di medie, grafici vuoti e trattini, un messaggio e i giorni segnati con le loro kcal
+// Chi ha registrato meno di 3 giorni: al posto di medie, grafici vuoti e trattini, un messaggio e i giorni segnati con le loro kcal (anche fuori dal periodo: il conteggio in alto è lo stesso)
 function giorniRegistratiTutti() {
   const oggi = oggiISO(), d = leggiDiario();
   return Object.keys(d).filter(k => k <= oggi && d[k] && (d[k].pasti || []).length).sort();
@@ -382,7 +382,7 @@ function andamentoHTML() {
     </div>
     <div class="oggi-nav">
       <button class="nav-btn" data-and-off="-1" aria-label="Periodo precedente">‹</button>
-      <div class="oggi-data"><b>${titoloPeriodo(date)}</b><span>${periodoAnd === "giorno" ? `${offsetAnd >= -1 ? fmtGiornoLungo(date[0]) + " · " : ""}${TIPI_GIORNATA[giornoDiario(date[0]).tipo].icone} ${esc(TIPI_GIORNATA[giornoDiario(date[0]).tipo].label)}` : (() => { const n = giorni.filter(g => g.registrato && g.data <= oggiISO()).length; return n === 1 ? "1 giorno registrato" : `${n} giorni registrati`; })()}</span></div>
+      <div class="oggi-data"><b>${titoloPeriodo(date)}</b><span>${periodoAnd === "giorno" ? `${offsetAnd >= -1 ? fmtGiornoLungo(date[0]) + " · " : ""}${TIPI_GIORNATA[giornoDiario(date[0]).tipo].icone} ${esc(TIPI_GIORNATA[giornoDiario(date[0]).tipo].label)}` : (() => { const tutti = giorniRegistratiTutti().length, n = tutti < 3 ? tutti : giorni.filter(g => g.registrato && g.data <= oggiISO()).length; return n === 1 ? "1 giorno registrato" : `${n} giorni registrati`; })()}</span></div>
       <button class="nav-btn" data-and-off="1" aria-label="Periodo successivo" ${offsetAnd >= maxOffsetAnd() ? "disabled" : ""}>›</button>
     </div>
     ${periodoAnd === "giorno" ? giornoHTML(giorni[0]) : `

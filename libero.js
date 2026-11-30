@@ -402,7 +402,7 @@ function sostituisciIngrediente(k, nome, grammi) {
   const c = liberoCtx, vecchio = c && c.items[k];
   if (!vecchio || !window.ALIMENTI[nome]) return;
   if (c.items.some((x, i) => i !== k && x.nome === nome && x.grp == vecchio.grp)) { avviso("C'è già " + nome.toLowerCase() + " nel pasto."); return rirenderLibero(); }
-  c.items[k] = { nome, cercato: nome, qta: grammi > 0 ? grammi : vecchio.qta, lock: true, grp: vecchio.grp }; // stessa quantità di prima (o quella del consiglio, a parità di calorie)
+  c.items[k] = Object.assign({ nome, cercato: nome, qta: grammi > 0 ? grammi : vecchio.qta, lock: true, grp: vecchio.grp }, vecchio.nuovo ? { nuovo: true } : {}); // stessa quantità di prima (o quella del consiglio, a parità di calorie); uno «Da aggiungere» resta lì
   rirenderLibero();
 }
 // «⚖️ Bilancia»: porta il pasto alle kcal che restano senza cambiare le proporzioni (una ricetta resta la ricetta):
@@ -494,7 +494,7 @@ const FAMIGLIE_PROT = [
   ["vegetale", ["Tofu", "Seitan", "Tempeh"]],
   ["carne", ["Manzo magro", "Manzo magro macinato", "Hamburger di manzo", "Vitello magro", "Lonza di maiale", "Salsiccia", "Coniglio", "Agnello (carne magra)"]],
   ["salumi", ["Bresaola", "Prosciutto cotto", "Prosciutto crudo", "Mortadella", "Salumi misti", "Wurstel"]],
-  ["polvere", ["Proteine in polvere"]],
+  ["polvere", ["Proteine in polvere", "Proteine vegetali in polvere"]],
 ];
 const famigliaProt = (n) => (FAMIGLIE_PROT.find(([, v]) => v.includes(n)) || [])[0] || null;
 const MACRO_ZERO = { kcal: 0, proteine: 0, carboidrati: 0, grassi: 0 };
@@ -526,7 +526,7 @@ const POOL_SOSTITUZIONE = [
   ["Latte intero", "Latte parzialmente scremato", "Latte scremato", "Bevanda di soia", "Bevanda di avena", "Bevanda di mandorla"],
 ];
 const VERDURE_CONSIGLI = ["Zucchine", "Spinaci", "Broccoli", "Insalata", "Pomodoro", "Carote", "Finocchi", "Cetriolo", "Rucola", "Asparagi", "Fagiolini"];
-const GRAMMI_MAX_FONTI = { "Proteine in polvere": 30, "Albume": 200, "Yogurt greco 0%": 250, "Yogurt greco intero": 200, "Fiocchi di latte": 200, "Quark magro": 250, "Ricotta": 150, "Petto di pollo": 220, "Fesa di tacchino": 200, "Merluzzo": 250, "Nasello": 250, "Branzino": 200, "Orata": 200, "Tofu": 200, "Ceci cotti": 200, "Lenticchie cotte": 200, "Uova": 220, "Salmone fresco": 180, "Bresaola": 90, "Skyr": 250, "Yogurt di soia": 250 };
+const GRAMMI_MAX_FONTI = { "Proteine in polvere": 30, "Proteine vegetali in polvere": 30, "Albume": 200, "Yogurt greco 0%": 250, "Yogurt greco intero": 200, "Fiocchi di latte": 200, "Quark magro": 250, "Ricotta": 150, "Petto di pollo": 220, "Fesa di tacchino": 200, "Merluzzo": 250, "Nasello": 250, "Branzino": 200, "Orata": 200, "Tofu": 200, "Ceci cotti": 200, "Lenticchie cotte": 200, "Uova": 220, "Salmone fresco": 180, "Bresaola": 90, "Skyr": 250, "Yogurt di soia": 250 };
 // porzione massima sensata di un alimento: quella scritta sopra, altrimenti dal tipo di alimento (pasta o riso crudi ~130 g, olio 25 g…), mai oltre «resto»
 const tettoFonte = (nome, resto) => GRAMMI_MAX_FONTI[nome] || (() => { try { return (window.ALIMENTI || {})[nome] ? Math.min(resto, Math.max(profiloBase(nome).hi, 25)) : resto; } catch (e) { return resto; } })();
 const FONTI_PROTEINE = {
@@ -604,8 +604,9 @@ function avvisoPost(c, m) {
   let P = m.proteine, C = m.carboidrati;
   ingredientiRegistrati(c).forEach(r => { const a = A[r.nome]; if (a) { P += a[1] * r.qta / 100; C += a[2] * r.qta / 100; } });   // anche quello già scritto in questo pasto
   const minP = Math.round(POST_PROT_KG * peso), minC = Math.round(POST_CARBO_KG * peso);
-  if (P < minP) return `−${Math.round(minP - P)} g proteine`;
-  if (C < minC) return `−${Math.round(minC - C)} g carboidrati`;
+  // scritto per intero (prima era «−3 g carboidrati»: non si capiva) e solo se manca davvero qualcosa
+  if (minP - P >= 5) return `Dopo l'allenamento: mancano ${Math.round(minP - P)} g di proteine`;
+  if (minC - C >= 5) return `Dopo l'allenamento: mancano ${Math.round(minC - C)} g di carboidrati`;
   return "";
 }
 function elencoConsigli(c, m) {
@@ -760,7 +761,7 @@ function elencoConsigli(c, m) {
   // se nel piatto c'è già una fonte di proteine (pollo, yogurt, uova…) non se ne aggiunge un'altra (carne + pesce non si mischiano): si può solo portarla a una quantità diversa o cambiarla
   if (gap.proteine > 5 && !famDentro.size) aggiungi(protTutte, [30, 40, 50, 60, 70, 90, 100, 120, 150, 180, 200], undefined, "prot");
   else if (principale && manca.prot && gap.proteine > 4) aggiungi(protTutte, [50, 70, 90, 100, 120, 150], undefined, "prot", 1);   // nel piatto serve comunque una fonte di proteine
-  if (gap.proteine > 10 && !famDentro.size && proteinePasto < 12) aggiungi(["Proteine in polvere"], [20, 25, 30], undefined, "prot");
+  if (gap.proteine > 10 && !famDentro.size && proteinePasto < 12) aggiungi(categorieEscluse().has("soia") ? ["Proteine in polvere", "Proteine vegetali in polvere"] : ["Proteine in polvere"], [20, 25, 30], undefined, "prot");   // le vegetali solo a chi non mangia soia
   const aggiungiCarbo = !principale || manca.carbo;   // nei pasti principali non si aggiunge una seconda base di carboidrati (pasta + pane, riso + patate): si porta quella che c'è a un'altra quantità
   if (aggiungiCarbo && principale && manca.carbo && gap.carboidrati > 8 && gap.kcal > 80 && gap.carboidrati <= 15) aggiungi(["Riso integrale cotto", "Patate lesse", "Quinoa cotta", "Pane integrale"], [30, 40, 50, 60, 80, 100], "carbo", "carbo", 1);
   if (aggiungiCarbo && gap.carboidrati > 15 && gap.kcal > 80) aggiungi(principale ? ["Riso integrale cotto", "Patate lesse", "Quinoa cotta", "Pane integrale"] : ["Banana", "Mela", "Fiocchi d'avena", "Pane integrale", "Gallette di riso"], [30, 40, 50, 60, 80, 100, 120, 150, 180, 200], "carbo");   // una sola proposta di carboidrati, non quattro alternative
@@ -1568,7 +1569,8 @@ function righeDaParlato(testo) {
     if (!credibile(r)) return { testo: p };
     // «un'insalata», «una pasta al pomodoro»: un numero senza misura per un alimento che non si conta a pezzi = una porzione (non «1 g»)
     const nm = p.match(new RegExp("^" + NUM_PAROLA_RE + "\\s"));
-    if ((r.unita === "g" || r.unita === "ml") && r.qta <= 10 && (nm || /^un'/.test(p))) return { r, qta: Math.round((porzioneSolita(r.nome) || 0) * (nm ? numParola(nm[1]) : 1)), testo: p };
+    // («10 grammi di miele», «5 g di olio»: l'unità è detta, sono grammi veri, non 10 porzioni)
+    if ((r.unita === "g" || r.unita === "ml") && r.qta <= 10 && (nm || /^un'/.test(p)) && !/\b(?:g|gr|grammi|grammo|ml|millilitri|cl|kg|chili|chilo)\b/.test(p)) return { r, qta: Math.round((porzioneSolita(r.nome) || 0) * (nm ? numParola(nm[1]) : 1)), testo: p };
     return { r, testo: p };
   });
 }
@@ -2800,6 +2802,9 @@ function modificaPastoAVoce(c, testo) {
   if ((m = t.match(/^\s*(?:togli|toglimi|rimuovi|elimina|cancella|leva|levami)\s+(.+)$/))) { tipo = "togli"; x = m[1]; }
   else if ((m = t.match(/^\s*(?:porta|porti|metti|aumenta|diminuisci|riduci|cambia)\s+(.+?)\s+(?:a|da\s+\d+\s+a)\s+(\d{1,4}(?:[.,]\d)?)\s*(?:g|grammi|gr|ml|millilitri)\b/))) { tipo = "porta"; x = m[1]; q = Math.round(parseFloat(m[2].replace(",", "."))); }
   else if ((m = t.match(/^\s*(?:porta|porti|metti|aumenta|diminuisci|riduci|cambia)\s+(.+?)\s+(?:a|da\s+\d+\s+a)\s+(\d{2,4})(\s+(?:a|al|alla|per|di|del|della|nel|nella|dal|dalla|in)\s+.+)?\s*$/)) && +m[2] >= 20) { tipo = "porta"; x = m[1] + " " + (m[3] || ""); q = +m[2]; }   // «porta il pollo a 120» senza «grammi»
+  else if ((m = t.match(/^\s*(?:porta|porti|metti|aumenta|diminuisci|riduci|cambia)\s+(.+?)\s+(?:a|da\s+\S+\s+a)\s+(\d{1,2}(?:[.,]5)?|uno|una|mezz[oa]|due|tre|quattro|cinque|sei|sette|otto|nove|dieci)(?:\s*(?:pezzi|pezzo|pz|fette|fetta|uova))?\s*$/))) {   // «porta le uova a 3», «porta la banana a una»: in pezzi
+    tipo = "pezzi"; x = m[1]; q = /^\d/.test(m[2]) ? parseFloat(m[2].replace(",", ".")) : { uno: 1, una: 1, mezzo: 0.5, mezza: 0.5, due: 2, tre: 3, quattro: 4, cinque: 5, sei: 6, sette: 7, otto: 8, nove: 9, dieci: 10 }[m[2]];
+  }
   else if ((m = t.match(/^\s*(?:sostituisci|sostituire|sostituiscimi|cambia|cambiami|scambia|rimpiazza)\s+(.+?)\s+(?:con|in)\s+(.+)$/))) { tipo = "sost"; x = m[1]; y = m[2]; }
   else if ((m = t.match(/^\s*(?:metti|mettimi|usa)\s+(.+?)\s+al posto\s+(?:del|della|dello|dei|degli|delle|di|dell')\s*(.+)$/))) { tipo = "sost"; y = m[1]; x = m[2]; }
   else if ((m = t.match(/^\s*(?:metti|mettimi|usa)?\s*(.+?)\s+invece\s+(?:del|della|dello|dei|degli|delle|di|dell')\s*(.+)$/))) { tipo = "sost"; y = m[1]; x = m[2]; }
@@ -2823,6 +2828,13 @@ function modificaPastoAVoce(c, testo) {
   }
   if (k < 0) return false;
   const it = c.items[k];
+  if (tipo === "pezzi") {   // solo per quello che si conta a pezzi (uova, frutta, fette…): gli altri «a 3» non sono grammi sensati
+    const pz = (window.PESO_PZ || {})[it.nome];
+    if (!pz) { avviso(`${it.nome} non si conta a pezzi: di' i grammi, per esempio «porta ${String(it.nome).toLowerCase()} a 100 grammi»`); return true; }   // si resta nel pasto
+    if (!(q > 0 && q <= 20)) return false;
+    it.qta = Math.round(q * pz * 10) / 10; it.unita = "pz"; it.lock = true; c.ultimoAgg = it.nome;
+    ricalcolaLibero(); rirenderLibero(); avviso(`${it.nome}: ${String(q).replace(".", ",")} pz`); return true;
+  }
   if (tipo === "porta") {
     if (!(q >= 1 && q <= 2000)) return false;
     it.qta = q; it.unita = UNITA_LIQUIDI.test(it.nome) ? "ml" : "g"; it.lock = true; c.ultimoAgg = it.nome;

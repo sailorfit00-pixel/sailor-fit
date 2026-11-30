@@ -2127,7 +2127,8 @@ body.tastiera .modal-sheet.foglio-pieno { height: calc(var(--vv-h, 100vh) - 8px)
 .pf-ora-sport small { grid-column: 1 / -1; color: var(--muted); font-size: 12.5px; line-height: 1.35; }
 
 /* questionario: sotto la fascia, quando (es. «dalle 14 alle 18») */
-.qz-b .qz-sub { display: block; font-size: 13px; font-weight: 400; color: var(--muted); margin-top: 2px; }
+.qz-b .qz-sub { position: absolute; top: 100%; left: 0; white-space: nowrap; font-size: 11px; line-height: 1.2; font-weight: 400; color: var(--muted); }   /* sotto la scritta, nello spazio del riquadro: comparendo non sposta le risposte sotto */
+.qz-b > span:not(.qz-e) { position: relative; }
 .qz-b.on .qz-sub { color: inherit; opacity: .8; }
 .qz-perche { margin: -4px 0 16px; padding: 10px 12px; border-radius: 14px; background: var(--lilla-bg); font-size: 14px; line-height: 1.45; color: var(--text); }
 
@@ -2208,7 +2209,8 @@ html[data-tema="chiaro"] .mc-bar span.mb-g.sopra, html[data-tema="chiaro"] .prog
 .lib-ignota .btn-sec { flex: 0 0 auto; width: auto; margin: 0; min-height: 36px; padding: 6px 14px; }
 
 /* «🎤 Detta» al centro della barra: tieni premuto e parla (un tocco apre il campo per scrivere) */
-.tabbar .tab-detta { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; touch-action: none; color: var(--lilla); }
+.tabbar .tab-detta { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; touch-action: none; }   /* la scritta «Detta» come le altre schede… */
+.tabbar .tab-detta.avvio, .tabbar .tab-detta.ascolta { color: var(--lilla); }   /* …e lilla solo mentre il microfono è in funzione */
 .tabbar .detta-ico { display: inline-flex; align-items: center; justify-content: center; width: 46px; height: 46px; margin: -22px 0 0; border-radius: 50%; background: var(--lilla); color: var(--k-1a1426); font-size: 22px; box-shadow: 0 4px 12px rgba(0,0,0,.35); transition: transform .15s, background .15s; }
 /* in ascolto: cerchio bianco con un'onda nel colore dell'app (si nota con tutti i colori, anche Corallo e Rosa) */
 .tabbar .tab-detta.ascolta .detta-ico { transform: scale(1.15); background: #fff; color: #1a1426; animation: detta-onda 1.1s ease-out infinite; }

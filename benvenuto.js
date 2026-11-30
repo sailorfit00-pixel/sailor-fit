@@ -267,7 +267,7 @@ function qzRender() {
   // 30/11: niente spiegazioni sotto le domande (troppe parole innervosiscono)
   if (q.t === "intro") h += `<button class="btn-link qz-backup" data-azione="ripristina">Hai già usato l'app? Ripristina un backup ›</button>`;
   const ultimo = q.t === "riepilogo";
-  h += `<div class="qz-foot"><button class="btn block" id="qz-avanti" ${qzValido(q) ? "" : "disabled"}>${ultimo ? (qz.rifai ? "✓ Inizia" : "Avanti →") : q.t === "intro" ? "Iniziamo →" : qzFacoltativo(q) && qzVuoto(q) && !(q.altro && String(R[q.altro] || "").trim()) ? "Salta →" : "Avanti →"}</button>${qzDopoPeso(q) || q.k === "obiettivo" ? `<button class="btn-link qz-salta-tutto" id="qz-salta-tutto" ${qzValido(q) ? "" : "disabled"}>${qz.rifai ? "Salta il resto e salva ›" : "Salta il resto e inizia ›"}</button>` : ""}</div>`;
+  h += `<div class="qz-foot"><button class="btn block" id="qz-avanti" ${qzValido(q) ? "" : "disabled"}>${ultimo ? (qz.rifai ? "✓ Inizia" : "Avanti →") : q.t === "intro" ? "Iniziamo →" : qzFacoltativo(q) && qzVuoto(q) && !(q.altro && String(R[q.altro] || "").trim()) ? "Salta →" : "Avanti →"}</button>${qzDopoPeso(q) || q.k === "obiettivo" ? `<button class="btn-link qz-salta-tutto" id="qz-salta-tutto" ${qzValido(q) ? "" : "disabled"}>${qz.rifai ? "Salta il resto e salva ›" : "Salta il resto e inizia ›"}</button>` : q.t !== "intro" ? `<button class="btn-link qz-salta-tutto" style="visibility:hidden" tabindex="-1" aria-hidden="true" disabled>·</button>` : ""}</div>`;   // senza il link resta il suo spazio: «Avanti» sempre allo stesso posto
   // stessa domanda (hai toccato una risposta): la pagina resta dov'era, niente salto in cima. Domanda nuova: si parte dall'alto
   const sh = document.querySelector(".modal-sheet"), stessa = qz._resa === qz.step, y = sh ? sh.scrollTop : 0;
   box.innerHTML = h; qz._resa = qz.step;
@@ -345,7 +345,7 @@ document.addEventListener("click", (e) => {
   const ob = e.target.closest("[data-qz-o]");
   if (ob) {
     const val = q.o[+ob.dataset.qzO][2];
-    if (q.t === "u") { if (qz.R[q.k] === val) delete qz.R[q.k]; else { qz.R[q.k] = val; qzSalva(); qzRender(); qzAvantiDopo(); return; } }   // un secondo tocco toglie la scelta; una scelta: si va avanti da soli
+    if (q.t === "u") { if (qz.R[q.k] === val) { if (!qzFacoltativo(q)) return; delete qz.R[q.k]; } else { qz.R[q.k] = val; qzSalva(); qzRender(); return; } }   // si va avanti solo con «Avanti». Toccare di nuovo la scelta la toglie solo nelle domande facoltative (in quelle obbligatorie resta scelta)
     else {
       let cur = (qz.R[q.k] || []).slice(); const p = cur.indexOf(val);
       if (q.excl && val === q.excl) cur = p > -1 ? [] : [val];
@@ -364,7 +364,7 @@ document.addEventListener("click", (e) => {
   const fs = e.target.closest("[data-qz-fasciasport]");   // il momento di uno sport (più sport)
   if (fs) { const [x, h0] = fs.dataset.qzFasciasport.split("|"), os = qz.R.oreSport = qz.R.oreSport || {}; os[x] = +h0; qz.R.oraAllen = Math.min(...Object.values(os)); qzSalva(); qzRender(); return; }
   const fa = e.target.closest("[data-qz-fascia]");   // fascia oraria: compila l'ora con un tocco
-  if (fa) { qz.R.oraAllen = +fa.dataset.qzFascia; qzSalva(); qzRender(); qzAvantiDopo(); return; }
+  if (fa) { qz.R.oraAllen = +fa.dataset.qzFascia; qzSalva(); qzRender(); return; }
   const col = e.target.closest("[data-qz-colore]");
   if (col) { qz.R.colore = col.dataset.qzColore; if (window.applicaColore) window.applicaColore(qz.R.colore); qzSalva(); qzRender(); return; }   // il colore si vede subito
   const ic = e.target.closest("[data-qz-icona]");
@@ -381,9 +381,7 @@ function qzAggiungiSport() {
   qzSalva(); qzRender();
   const sh = document.querySelector(".modal-sheet"); if (sh) sh.scrollTop = sh.scrollHeight;   // si vede subito la domanda sulla fatica
 }
-// domande a scelta singola (donna/uomo, la giornata, quando ti alleni…): toccata la risposta si va avanti da soli, dopo un attimo per vederla scelta.
-// Le domande a scelta multipla (obiettivi, sport, pasti, allergie…) restano con «Avanti»
-function qzAvantiDopo() { const st = qz.step; setTimeout(() => { if (qz && qz.step === st && document.getElementById("qz")) qzAvanti(); }, 280); }
+// tutte le domande (anche a scelta singola) vanno avanti solo toccando «Avanti»
 function qzAvanti() {
   const q = QZ[qz.step]; if (!qzValido(q)) return;
   if (q.t === "riepilogo") { qzFine(); return; }
