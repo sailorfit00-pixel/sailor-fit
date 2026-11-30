@@ -795,6 +795,25 @@ function recentiHTML(c, compatto) {
     ${rip ? `<button class="rec-riga rec-ripeti" data-oggi-ripeti="${rip.data}"><span class="rec-nome">↻ Ripeti ${(n => `${{ spuntino: "lo", pranzo: "il", "pre-workout": "il" }[n] || "la"} ${esc(n)}`)(nomePasto(c.pasto, rip.data))} di ${fmtQuando(rip.data, c.data)}<small>${esc(nomi(rip.voci))} · ${Math.round(rip.kcal)} kcal</small></span></button>` : ""}
   </div>`;
 }
+// «I tuoi soliti» sempre visibili nel pasto (30/11, variante A): in cima «↻ Come ieri» (solo a pasto vuoto: rifà il pasto intero),
+// sotto al massimo 3 alimenti che mangi più spesso in questo pasto, con la porzione dell'ultima volta. Un tocco: entrano in «Da aggiungere»
+function solitiHTML(c) {
+  if (!c || !c.data || !c.pasto) return "";
+  const dentro = new Set((c.items || []).map(i => i.nome));
+  const cibi = alimentiRecentiPasto(c.data, c.pasto, 8).filter(x => x.ricetta || !dentro.has(x.nome)).slice(0, 3);
+  const rip = !(c.items || []).length && c.vivo ? pastoDaRipetere(c.data, c.pasto) : null;
+  if (!cibi.length && !rip) return "";
+  // cosa c'era: i nomi delle ricette, e per i piatti scritti a mano i loro alimenti (non «colazione»)
+  const nomi = (v) => v.flatMap(p => p.ricetta ? [p.ricetta] : (p.ingredienti || []).map(i => i.nome)).join(", ").toLowerCase();
+  const quando = rip ? fmtQuando(rip.data, c.data) : "";
+  // in pezzi solo se tornano interi o mezzi (1 banana, 2 fette di pane); altrimenti in grammi (niente «8,3 pz» di mandorle)
+  const dose = (n, g) => { const t = typeof etichettaDose === "function" ? etichettaDose(n, g) : ""; const v = parseFloat(String(t).replace(",", "."));
+    return t && !/\s(g|ml)$/.test(t) && Math.abs(v * 2 - Math.round(v * 2)) > 0.05 ? `${Math.round(g)} g` : (t || `${Math.round(g)} g`); };
+  return `<div class="soliti">${rip ? `<button class="rec-riga rec-ripeti" data-oggi-ripeti="${rip.data}"><span class="rec-nome">↻ Come ${quando === "ieri" ? "ieri" : esc(quando)}<small>${esc(nomi(rip.voci))} · ${Math.round(rip.kcal)} kcal</small></span><span class="rec-piu" aria-label="Aggiungi">＋</span></button>` : ""}
+    ${cibi.length ? `<h4 class="rec-testa">⭐ I tuoi soliti</h4><div class="rec-lista">${cibi.map(x => {
+      if (x.ricetta) return `<button class="rec-riga" data-oggi-recente="${x.data}|${x.idx}" data-rec-ricetta="${esc(x.ricetta)}"><span class="rec-nome">${esc(x.p.nPezzi > 1 ? nomeConQuantita(x.p) : nomeVisibile(x.p))}<small>ricetta · ${Math.round(x.p.kcal || 0)} kcal</small></span><span class="rec-piu" aria-label="Aggiungi">＋</span></button>`;
+      return `<button class="rec-riga" data-lib-add="${esc(x.nome)}" data-lib-g="${x.g}" data-lib-fisso="1"><span class="rec-nome">${esc(x.nome)}<small>${dose(x.nome, x.g)} · ${Math.round(macroAlimento(x.nome, x.g).kcal)} kcal</small></span><span class="rec-piu" aria-label="Aggiungi">＋</span></button>`; }).join("")}</div>` : ""}</div>`;
+}
 function addGiorniISO(iso, n) { const d = new Date(iso + "T12:00"); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10); }
 function fmtQuando(iso, rispetto) {
   const g = Math.round((new Date(rispetto + "T12:00") - new Date(iso + "T12:00")) / 86400000);

@@ -334,6 +334,7 @@ const avvisoEsclusoHTML = (n) => { const m = typeof motivoEscluso === "function"
 function recentiNelCampo() {
   const c = liberoCtx, inp = document.getElementById("lib-input");
   if (!c || !inp || document.activeElement !== inp || typeof recentiHTML !== "function") return "";
+  if (typeof solitiHTML === "function") return "";   // 30/11: i tuoi soliti sono già sempre visibili nel pasto (niente doppioni nel campo)
   return recentiHTML(c, c.items.length > 0);   // «↻ Ripeti» solo a pasto vuoto
 }
 function mostraAutocompleta(testo) {
@@ -1399,7 +1400,8 @@ function liberoHTML() {
       </div>
       ${pastoPassatoC(c) ? "" : furboBlocco}
       ${bloccato ? "" : altreIdeeHTML(c)}
-    ` : c.idee()}
+      ${bloccato || typeof solitiHTML !== "function" ? "" : solitiHTML(c)}
+    ` : `${typeof solitiHTML === "function" ? solitiHTML(c) : ""}${c.idee()}`}
     ${c.bozza || bloccato || !funzioneAttiva("ricette") ? "" : `<button class="btn-link link-ricette" data-azione="ricette-da-pasto">📖 Ricette ›</button>`}
     ${c.bozza ? `<div class="barra-salva"><button class="btn block lib-conferma" data-lib="conferma-bozza">✓ Salva pasto</button></div>` : !bloccato && daAggiungere ? `<div class="barra-salva due"><button class="btn-sec danger" data-lib="annulla-nuovi">Annulla</button><button class="btn lib-conferma" data-lib="aggiungi-nuovi">✓ Aggiungi</button></div>` : !bloccato && pastoModificato(c) ? `<div class="barra-salva due"><button class="btn-sec danger" data-lib="annulla-modifiche">Annulla</button><button class="btn lib-conferma" data-lib="salva-modifiche">✓ Salva</button></div>` : ""}
   `;

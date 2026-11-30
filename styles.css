@@ -2542,3 +2542,7 @@ html[data-tema="chiaro"] .levetta:not(.on) { background: #d9dde1; }
 /* «Mancano N kcal: colazione e pranzo sono vuoti»: i nomi dei pasti si toccano per aprirli */
 /* fotocamera del codice a barre aperta: Detta sparisce (il pollice sul 📸 Scatta non deve far partire il microfono) */
 body:has(#scan-video) .tabbar .tab-detta, body:has(.scan-stato) .tabbar .tab-detta { visibility: hidden; pointer-events: none; }
+/* «I tuoi soliti» nel pasto: sempre visibili, sotto la ricerca */
+.soliti { margin: 12px 0 4px; }
+.soliti .rec-ripeti { margin-bottom: 4px; border-style: dashed; border-color: var(--lilla); background: transparent; }
+.soliti .rec-testa { margin: 14px 0 8px; }
