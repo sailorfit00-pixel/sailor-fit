@@ -394,10 +394,13 @@ function nomeComeCampo(el, it) {
 // frutta e verdura → stessi grammi, il resto → stesse calorie
 function grammiEquivalenti(vecchio, qta, nuovo) {
   const A = window.ALIMENTI || {}, a0 = A[vecchio], a1 = A[nuovo]; if (!a0 || !a1 || !(qta > 0)) return 0;
-  const prot = a0[1] * 4 / Math.max(1, a0[0]) >= 0.25 && a1[1] >= 8;
+  const proteico = (a) => a[1] >= 8 && a[1] * 4 / Math.max(1, a[0]) >= 0.25;   // le proteine sono almeno un quarto delle calorie (non spezie, frutta secca…)
+  const prot = proteico(a0) && proteico(a1);
   if (!prot && (a0[0] < 45 || a1[0] < 45)) return Math.round(qta / 5) * 5 || 5;
   const g = prot ? qta * a0[1] / a1[1] : qta * a0[0] / Math.max(1, a1[0]);
-  return Math.max(5, Math.min((typeof GRAMMI_MAX_FONTI !== "undefined" && GRAMMI_MAX_FONTI[nuovo]) || 400, Math.round(g / 5) * 5));
+  let tetto = (typeof GRAMMI_MAX_FONTI !== "undefined" && GRAMMI_MAX_FONTI[nuovo]) || 400;
+  try { const pr = profiloAlimento(nuovo); if (pr && pr.hi > 0) tetto = Math.min(tetto, pr.hi); } catch (e) {}   // mai oltre una porzione sensata (spezie, olio, frutta secca…)
+  return Math.max(1, Math.min(tetto, g >= 10 ? Math.round(g / 5) * 5 : Math.round(g)));
 }
 // scheda di «Già mangiato» aperta: i sostituti stanno dentro la scheda, sotto il nome, ognuno con i grammi equivalenti
 function mostraSostituzioniScheda(inp) {
@@ -488,7 +491,9 @@ function rirenderLibero() {
   if (cb && cb.vivo && !cb.bozza && typeof cb.commit === "function") cb.commit(cb);   // dopo la conferma ogni modifica è già nel diario
   const sheet = document.querySelector(".modal-sheet");
   const sc = sheet ? sheet.scrollTop : 0;
-  const pagina = !!(cb && (cb.ignoto || cb.ignotoNuovo || cb.scansione)), cambiata = !!cb && cb._pagina !== pagina;   // entrando o uscendo dal nuovo alimento si riparte dall'alto
+  // entrando o uscendo dal nuovo alimento si riparte dall'alto. Al primo ridisegno dopo l'apertura del pasto (_pagina non ancora segnata) non si cambia pagina:
+  // prima la pagina tornava in cima aprendo con la freccetta una scheda di «Già mangiato»
+  const pagina = !!(cb && (cb.ignoto || cb.ignotoNuovo || cb.scansione)), cambiata = !!cb && (cb._pagina === undefined ? pagina : cb._pagina !== pagina);
   if (cb) cb._pagina = pagina;
   // l'elemento che hai appena toccato (＋/−, quantità, riga) resta fermo sotto il dito: se sopra cambia qualcosa (consiglio, avviso, totali)
   // non basta rimettere lo stesso scrollTop, la schermata «salterebbe»
