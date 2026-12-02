@@ -370,11 +370,19 @@ function mostraAutocompleta(testo) {
 // -------- Cambiare un ingrediente: tocchi il nome e scrivi il nuovo --------
 // Il nome di un ingrediente è un testo (si legge per intero, anche su due righe); toccandolo diventa un campo dove scrivere il nuovo
 function nomeComeTesto(inp, it) {
+  if (inp.closest(".lib-voce")) { const b = document.getElementById("lib-sost"); if (b) b.remove(); rirenderLibero(); return; }   // nella scheda di «Già mangiato» torna il titolo com'era
   const d = document.createElement("div");
   d.className = "lib-nome-txt" + classeNome(it.nome); d.setAttribute("role", "button"); d.tabIndex = 0; d.dataset.libNomeEdit = inp.dataset.libNome; d.innerHTML = `<span class="lib-nome-t">${esc(it.nome)}</span>`;
   inp.replaceWith(d);
 }
 function nomeComeCampo(el, it) {
+  // un altro nome era già in modifica (in un'altra scheda o riga): si ridisegna (torna com'era) e poi si apre quello toccato
+  if (document.querySelector(".lib-nome-in")) {
+    const k = el.dataset.libNomeEdit, inScheda = !!el.closest(".lib-voce");
+    { const b = document.getElementById("lib-sost"); if (b) b.remove(); }
+    rirenderLibero();
+    el = document.querySelector(`${inScheda ? ".lib-voce " : ""}[data-lib-nome-edit="${k}"]`); if (!el) return;
+  }
   const inp = document.createElement("input");
   inp.type = "text"; inp.className = "qta-input lib-alt lib-nome-in"; inp.dataset.libNome = el.dataset.libNomeEdit; inp.value = it.nome;
   inp.autocomplete = "off"; inp.setAttribute("autocorrect", "off"); inp.setAttribute("autocapitalize", "off"); inp.spellcheck = false; inp.enterKeyHint = "done";
@@ -382,7 +390,39 @@ function nomeComeCampo(el, it) {
   if (liberoCtx) liberoCtx.sostGiro = 0;
   mostraSostituzioni(inp);   // subito tre sostituti pronti, senza scrivere
 }
+// grammi del nuovo alimento al posto del vecchio (come «sostituisci» detto a voce): fonti di proteine → stesse proteine,
+// frutta e verdura → stessi grammi, il resto → stesse calorie
+function grammiEquivalenti(vecchio, qta, nuovo) {
+  const A = window.ALIMENTI || {}, a0 = A[vecchio], a1 = A[nuovo]; if (!a0 || !a1 || !(qta > 0)) return 0;
+  const prot = a0[1] * 4 / Math.max(1, a0[0]) >= 0.25 && a1[1] >= 8;
+  if (!prot && (a0[0] < 45 || a1[0] < 45)) return Math.round(qta / 5) * 5 || 5;
+  const g = prot ? qta * a0[1] / a1[1] : qta * a0[0] / Math.max(1, a1[0]);
+  return Math.max(5, Math.min((typeof GRAMMI_MAX_FONTI !== "undefined" && GRAMMI_MAX_FONTI[nuovo]) || 400, Math.round(g / 5) * 5));
+}
+// scheda di «Già mangiato» aperta: i sostituti stanno dentro la scheda, sotto il nome, ognuno con i grammi equivalenti
+function mostraSostituzioniScheda(inp) {
+  const c = liberoCtx, k = +inp.dataset.libNome, it = c && c.items[k], card = inp.closest(".lib-voce"), dett = card && card.querySelector(".pm-dett");
+  let box = document.getElementById("lib-sost");
+  if (box && !(dett && dett.contains(box))) { box.remove(); box = null; }   // il riquadro di un'altra scheda (o delle righe «Da aggiungere») non si riusa
+  if (!it || !dett) return;
+  const q = inp.value.trim();
+  let lista;
+  if (!q || norm(q) === norm(it.nome)) {   // prima di scrivere: tre sostituti solo se l'alimento ha scambi noti (yogurt ↔ latticini, pollo ↔ tacchino, pesce…); per gli altri si scrive
+    const pool = POOL_SOSTITUZIONE.find(p => p.includes(it.nome)) || [], fam = famigliaProt(it.nome) ? (FAMIGLIE_PROT.find(([f]) => f === famigliaProt(it.nome)) || [])[1] || [] : [];
+    const noti = new Set([...pool, ...fam, ...(SCAMBI_FURBI[it.nome] || [])]);
+    const tutti = alternativeSostituzione(c, it.nome, it.qta, k).filter(x => noti.has(x.nome)), n = tutti.length, da = n ? ((c.sostGiro || 0) * 3) % n : 0;
+    lista = Array.from({ length: Math.min(3, n) }, (_, j) => tutti[(da + j) % n]).map(x => ({ nome: x.nome, g: qtaConsiglio(x.nome, grammiEquivalenti(it.nome, it.qta, x.nome)) }))   // frutta e uova a pezzi interi o mezzi;
+  }
+  else { const escl = (n) => typeof motivoEscluso === "function" && !!motivoEscluso(n); lista = cercaAlimenti(q).filter(n => n !== it.nome && !PIATTI_PRONTI.has(n)).sort((a, b) => escl(a) - escl(b)).slice(0, 5).map(n => ({ nome: n, g: qtaConsiglio(n, grammiEquivalenti(it.nome, it.qta, n)) })); }
+  if (!box) { box = document.createElement("div"); box.id = "lib-sost"; box.className = "lib-sost-scheda"; dett.prepend(box); }
+  const kcal = Math.round(macroAlimento(it.nome, it.qta).kcal);
+  box.innerHTML = `<p class="sost-nota">Al posto di ${esc(it.nome.toLowerCase())} (${kcal} kcal):</p>` + (lista.length
+    ? lista.map(x => `<button class="autoc-voce" data-sost-scegli="${k}" data-nome="${esc(x.nome)}" data-g="${x.g}"><span class="autoc-nome">${esc(x.nome)}${avvisoEsclusoHTML(x.nome)}</span><em class="autoc-dose">${esc(etichettaDose(x.nome, x.g))} · ${Math.round(macroAlimento(x.nome, x.g).kcal)} kcal</em></button>`).join("")
+      + (!q || norm(q) === norm(it.nome) ? `<button class="autoc-voce sost-altri" data-sost-altri="${k}" aria-label="Altri sostituti">↻ altri</button>` : "")
+    : `<p class="hint">${q && norm(q) !== norm(it.nome) ? "Nessun alimento trovato" : "Scrivi con cosa sostituirlo"}</p>`);
+}
 function mostraSostituzioni(inp) {
+  if (inp.closest(".lib-voce")) return mostraSostituzioniScheda(inp);
   const c = liberoCtx, k = +inp.dataset.libNome, cont = document.querySelector(".lib-righe");
   let box = document.getElementById("lib-sost");
   const q = inp.value.trim();
@@ -409,7 +449,8 @@ function sostituisciIngrediente(k, nome, grammi) {
   const c = liberoCtx, vecchio = c && c.items[k];
   if (!vecchio || !window.ALIMENTI[nome]) return;
   if (c.items.some((x, i) => i !== k && x.nome === nome && x.grp == vecchio.grp)) { avviso("C'è già " + nome.toLowerCase() + " nel pasto."); return rirenderLibero(); }
-  c.items[k] = Object.assign({ nome, cercato: nome, qta: grammi > 0 ? grammi : vecchio.qta, lock: true, grp: vecchio.grp }, vecchio.nuovo ? { nuovo: true } : {}); // stessa quantità di prima (o quella del consiglio, a parità di calorie); uno «Da aggiungere» resta lì
+  c.items[k] = Object.assign({ nome, cercato: nome, qta: grammi > 0 ? grammi : vecchio.qta, lock: true, grp: vecchio.grp }, vecchio.nuovo ? { nuovo: true } : {});
+  if (c.vociAperte && c.vociAperte.has(vecchio.nome)) { c.vociAperte.delete(vecchio.nome); c.vociAperte.add(nome); }   // la scheda aperta resta aperta sul nuovo alimento // stessa quantità di prima (o quella del consiglio, a parità di calorie); uno «Da aggiungere» resta lì
   rirenderLibero();
 }
 // «⚖️ Bilancia»: porta il pasto alle kcal che restano senza cambiare le proporzioni (una ricetta resta la ricetta):
@@ -1345,10 +1386,10 @@ function liberoHTML() {
     const aperta = !bloccato && !!(c.vociAperte && c.vociAperte.has(it.nome));
     return `<div class="pm-blocco pm-card pm-piatto lib-voce${aperta ? " aperta" : ""}" data-voce="${esc(it.nome)}">
       <div class="pasto-riga pm-testa pm-ing lib-voce-testa${bloccato ? " sola-lettura pm-fissa" : ""}"${bloccato ? "" : ` data-voce-toggle="${esc(it.nome)}" role="button" tabindex="0" aria-expanded="${aperta}"`}>
-        <span class="pr-testo"><b><i class="pr-check pm-ck">✓</i>${esc(riepilogo)}${avvisoEsclusoHTML(it.nome)}${gu && !inGrammi ? `<span class="pm-eq-riep"> ≈ ${Math.round(it.qta)} ${ug}</span>` : ""}</b>${piuPiatti ? macroStileHTML(m, { senzaKcal: true }) : ""}</span>
+        <span class="pr-testo"><b><i class="pr-check pm-ck">✓</i>${aperta ? `<span class="pm-nome-edit" data-lib-nome-edit="${k}" role="button" tabindex="0" aria-label="${esc(it.nome)}: tocca per sostituirlo">${esc(riepilogo)}</span>` : esc(riepilogo)}${avvisoEsclusoHTML(it.nome)}${gu && !inGrammi ? `<span class="pm-eq-riep"> ≈ ${Math.round(it.qta)} ${ug}</span>` : ""}</b>${piuPiatti ? macroStileHTML(m, { senzaKcal: true }) : ""}</span>
         <span class="pr-kcal">${Math.round(m.kcal)}<small> kcal</small></span>${avv && !aperta && !bloccato ? `<button class="lib-avv" data-lib-avv="${k}" aria-label="Prima dell'allenamento meglio senza grassi">⚠</button>` : ""}${avvT && !aperta && !bloccato ? `<button class="lib-avv" data-lib-avvt="${k}" aria-label="Tonno in scatola oltre il consigliato">⚠</button>` : ""}${bloccato ? "" : frecciaHTML()}
         <button class="lib-voce-del" data-lib-del="${k}" hidden tabindex="-1" aria-hidden="true"></button>
-      </div>${aperta && bloccato ? `<div class="pm-dett">${righeSolaLetturaHTML([it])}</div>` : aperta ? `<div class="pm-dett pm-riga-sola">${righeK[k].replace(/<button class="lib-del"[^>]*>[\s\S]*?<\/button>/, "").replace(/<div class="lib-nome-txt[^"]*"[^>]*>[\s\S]*?<\/div>/, "")}</div>` : ""}${!bloccato && aperta ? presetHTML(k) : ""}${avvT && !aperta && !bloccato && c.tonnoAperto === k ? `<div class="lib-avv-lista"><span class="avv-tonno">${esc(avvT)}</span>${alternativeTonno(it, k).map(x => `<button class="var-furbo lib-furbo" data-sost-scegli="${k}" data-nome="${esc(x.nome)}" data-g="${x.g}">${esc(x.nome.toLowerCase())} <b>${x.g} g</b></button>`).join("")}</div>` : ""}${avv && !aperta && !bloccato && c.avvAperto === k ? `<div class="lib-avv-lista">${alt2.map(x => `<button class="var-furbo lib-furbo" data-sost-scegli="${k}" data-nome="${esc(x.nome)}" data-g="${x.g}">${esc(x.nome.toLowerCase())} <b>${x.g} g</b></button>`).join("")}</div>` : ""}
+      </div>${aperta && bloccato ? `<div class="pm-dett">${righeSolaLetturaHTML([it])}</div>` : aperta ? `<div class="pm-dett pm-riga-sola">${righeK[k].replace(/<div class="lib-nome-txt[^"]*"[^>]*>[\s\S]*?<\/div>/, "")}</div>` : ""}${!bloccato && aperta ? presetHTML(k) : ""}${avvT && !aperta && !bloccato && c.tonnoAperto === k ? `<div class="lib-avv-lista"><span class="avv-tonno">${esc(avvT)}</span>${alternativeTonno(it, k).map(x => `<button class="var-furbo lib-furbo" data-sost-scegli="${k}" data-nome="${esc(x.nome)}" data-g="${x.g}">${esc(x.nome.toLowerCase())} <b>${x.g} g</b></button>`).join("")}</div>` : ""}${avv && !aperta && !bloccato && c.avvAperto === k ? `<div class="lib-avv-lista">${alt2.map(x => `<button class="var-furbo lib-furbo" data-sost-scegli="${k}" data-nome="${esc(x.nome)}" data-g="${x.g}">${esc(x.nome.toLowerCase())} <b>${x.g} g</b></button>`).join("")}</div>` : ""}
     </div>`;
   };
   const parti = [];
@@ -1923,7 +1964,7 @@ document.addEventListener("DOMContentLoaded", () => {
     try { sel.blur(); } catch (e) {}
     setTimeout(() => { if (liberoCtx === cc) fn(); }, 120);
   }
-  mc.addEventListener("focusin", (e) => { if (liberoCtx && e.target.dataset && e.target.dataset.libNome !== undefined) { const t = e.target; setTimeout(() => t.select(), 0); } });
+  mc.addEventListener("focusin", (e) => { if (liberoCtx && e.target.dataset && e.target.dataset.libNome !== undefined) { const t = e.target, it = liberoCtx.items[+t.dataset.libNome]; if (it && t.value === it.nome) setTimeout(() => t.select(), 0); } });   // tutto selezionato solo col nome di partenza: tornando nel campo dopo aver scritto «mel» non si cancella
   mc.addEventListener("focusout", (e) => { // se esci dal campo senza scegliere, torna il nome di prima
     const t = e.target;
     if (!liberoCtx || !t.dataset || t.dataset.libNome === undefined) return;
@@ -1995,7 +2036,7 @@ document.addEventListener("DOMContentLoaded", () => {
   });
   mc.addEventListener("keydown", (e) => {
     if (liberoCtx && e.key === "Enter" && e.target.dataset && e.target.dataset.libNome !== undefined) { // Invio = il primo suggerimento
-      e.preventDefault(); const p = document.querySelector("#lib-sost [data-sost-scegli]"); if (p) sostituisciIngrediente(+p.dataset.sostScegli, p.dataset.nome); else e.target.blur(); return;
+      e.preventDefault(); const p = document.querySelector("#lib-sost [data-sost-scegli]"); if (p) sostituisciIngrediente(+p.dataset.sostScegli, p.dataset.nome, +p.dataset.g || 0); else e.target.blur(); return;
     }
     if (liberoCtx && e.key === "Enter" && e.target.id === "lib-input") {
       e.preventDefault();

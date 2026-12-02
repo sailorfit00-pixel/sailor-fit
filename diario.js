@@ -1468,7 +1468,7 @@ function completaProteine(data, slot) {
 }
 // Quando cambia l'obiettivo di un giorno (calorie spostate, allenamento diverso, recupero) i pasti compilati dall'app si adattano:
 // si ritoccano di poco le dosi (carboidrati e grassi mai oltre l'obiettivo, proteine prima di tutto); i piatti restano gli stessi
-function ingrandisciGiorno(data, slot, largo) {   // largo: «Compila» può alzare di più i carboidrati di pranzo e cena quando ne mancano tanti (es. senza glutine)
+function ingrandisciGiorno(data, slot, largo, soloCarbo = false) {   // soloCarbo: crescono solo riso, pane, pasta, patate… (dal riequilibrio dei carboidrati: niente olio rimesso)   // largo: «Compila» può alzare di più i carboidrati di pranzo e cena quando ne mancano tanti (es. senza glutine)
   const A = window.ALIMENTI || {}, PZ = window.PESO_PZ || {};
   // grassi: se le ricette li hanno già portati un po' sopra, riso, pane e frutta possono aggiungerne al massimo 1,5 g (prima si bloccava tutto e mancavano i carboidrati)
   const gMin = Math.min(0, mancaData(data).grassi) - 1.5;
@@ -1486,6 +1486,7 @@ function ingrandisciGiorno(data, slot, largo) {   // largo: «Compila» può alz
       const wp = pesoPasto(p.pasto);
       (p.ingredienti || []).forEach((ing, ii) => {
         const a = A[ing.nome], k = pi + "|" + ii; if (!a || ing.unita === "q.b." || !(ing.qta > 0) || bloccati.has(k)) return;
+        if (soloCarbo && !(a[2] >= 12 && a[2] * 4 >= a[0] * 0.5 && a[3] < 10)) return;   // solo fonti di carboidrati vere (non olio, frutta secca, formaggi)
         if (ing.unita === "g" && (PZ[ing.nome] || 0) >= 60 && (!window.pzPredefinito || window.pzPredefinito(ing.nome))) return;   // frutta a pezzi: resta intera o mezza (niente «1,4 banane»)
         const base = orig.get(k) || ing.qta, passo = a[3] >= 30 ? 2 : ing.unita === "pz" ? 0.5 : 5;
         const tetto = largo && m.carboidrati > 30 && a[2] >= 20 && (p.pasto === "pranzo" || p.pasto === "cena") ? 1.6 : 1.35;
@@ -1547,21 +1548,21 @@ function riduciProteineInEccesso(data, slot, soglia = 0.15) {
   }
 }
 // Alla fine della compilazione le calorie tornano ma mancano carboidrati, perché proteine e grassi sono sopra (ricette molto proteiche, olio abbondante):
-// cala un po' la fonte magra di proteine (fino all'obiettivo + 8%) e l'olio (mai sotto 5 g), poi crescono riso, pane, patate o frutta
+// cala un po' la fonte magra di proteine (fino all'obiettivo + 3%) e l'olio (mai sotto 5 g), poi crescono riso, pane, patate o frutta
 function riequilibraCarboidrati(data, slot) {
   const T = targetData(data);
-  for (let giro = 0; giro < 2; giro++) {
+  for (let giro = 0; giro < 5; giro++) {
     const m = mancaData(data);
-    if (m.carboidrati <= Math.max(10, T.carboidrati * 0.03) || (-m.proteine <= T.proteine * 0.08 && -m.grassi <= 2)) return;
+    if (m.carboidrati <= Math.max(10, T.carboidrati * 0.03) || (-m.proteine <= T.proteine * 0.03 && -m.grassi <= 2)) return;
     const prima = JSON.stringify(giornoDiario(data));
-    riduciProteineInEccesso(data, slot, 0.08);
+    riduciProteineInEccesso(data, slot, 0.03);   // proteine fino all'obiettivo + 3% (prima +8%: restavano 10 g in più e mancavano 20-30 g di carboidrati)
     for (let k = 0; k < 6; k++) {   // olio in più: giù di 2 g alla volta
-      const mm = mancaData(data); if (-mm.grassi <= 1) break;
+      const mm = mancaData(data); if (-mm.grassi <= 0.5) break;
       const g = giornoDiario(data), p = g.pasti.find(x => slot.has(x.pasto) && x.auto && !pastoPassato(data, x.pasto) && (x.ingredienti || []).some(i => i.nome === "Olio EVO" && i.qta > 5));
       if (!p) break;
       const o = p.ingredienti.find(i => i.nome === "Olio EVO" && i.qta > 5); o.qta = Math.max(5, o.qta - 2); aggiornaMacro(p); scriviGiorno(data, g);
     }
-    ingrandisciGiorno(data, slot, true); aggiungiContorno(data, slot);
+    ingrandisciGiorno(data, slot, true, true); aggiungiContorno(data, slot);
     if (JSON.stringify(giornoDiario(data)) === prima) return;
   }
 }
@@ -2506,7 +2507,7 @@ document.addEventListener("DOMContentLoaded", () => {
     const gd = e.target.closest("[data-grp-del]");
     if (gd) { togliRicettaViva(+gd.dataset.grpDel); return; }
     const vt = e.target.closest("[data-voce-toggle]");
-    if (vt && e.target.closest("[data-lib-avv],[data-lib-avvt],[data-lib-del]")) return;   // il ⚠ ha il suo comando: non apre la scheda
+    if (vt && e.target.closest("[data-lib-avv],[data-lib-avvt],[data-lib-del],[data-lib-nome-edit],.lib-nome-in")) return;   // il ⚠, il cestino e il nome (si tocca per sostituirlo) hanno il loro comando: non chiudono la scheda
     if (vt && liberoCtx && liberoCtx.vociAperte) { const nm = vt.dataset.voceToggle, A = liberoCtx.vociAperte; A.has(nm) ? A.delete(nm) : A.add(nm); rirenderLibero(); return; }
     const gt = e.target.closest("[data-grp-toggle]");
     if (gt && liberoCtx && liberoCtx.gruppiAperti) { const n = +gt.dataset.grpToggle, A = liberoCtx.gruppiAperti; A.has(n) ? A.delete(n) : A.add(n); rirenderLibero(); return; }   // un tocco sul riquadro: apre o chiude gli ingredienti
