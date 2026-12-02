@@ -2080,6 +2080,7 @@ function apriWizard() {
   nuovaRic = bozzaRic;   // stesso oggetto: quello che scrivi resta nella bozza
   wizStep = bozzaStep;
   openModal(wizardHTML());
+  document.querySelectorAll("#modal-content .wiz-ta").forEach(cresciPassaggio);
 }
 function annullaWizard() {
   if (nuovaRic && !nuovaRic.originale) { bozzaRic = null; bozzaStep = 0; }
@@ -2107,6 +2108,7 @@ function apriWizardModifica(nome) {
   };
   wizStep = 0;
   openModal(wizardHTML());
+  document.querySelectorAll("#modal-content .wiz-ta").forEach(cresciPassaggio);
 }
 
 // Riepilogo macro calcolati dagli ingredienti (in tempo reale)
@@ -2131,7 +2133,7 @@ function wizardHTML() {
         <span>⚠ Non conosco “${esc(ing.cercato)}”: scrivi i valori dall'etichetta</span>
         <div class="etic-box">${campiEtichettaHTML(`etic-ing-${i}`)}</div>
         <button class="btn-link" data-wiz="nuovo-al" data-idx="${i}">Salva alimento</button></div>` : "";
-    const altHTML = ing.nome ? `<div class="wiz-alt"><span>${(ing.alt || []).length ? "oppure" : ""}</span>${(ing.alt || []).map((x, k) => `<button class="chip-alt" data-wiz="del-alt" data-idx="${i}" data-k="${k}" aria-label="Togli ${esc(x)}">${esc(x)} ✕</button>`).join("")}${ing._nuovaAlt ? `<input class="qta-input wiz-alt-in" list="dl-ali" data-alt-new="${i}" placeholder="es. farina di riso" autocomplete="off" autocorrect="off" spellcheck="false">` : `<button class="btn-link" data-wiz="add-alt" data-idx="${i}">＋ variante</button>`}</div>` : "";
+    const altHTML = ing.nome ? `<div class="wiz-alt"><span>${(ing.alt || []).length ? "oppure" : ""}</span>${(ing.alt || []).map((x, k) => `<button class="chip-alt" data-wiz="del-alt" data-idx="${i}" data-k="${k}" aria-label="Togli ${esc(x)}">${esc(x)} ✕</button>`).join("")}${ing._nuovaAlt ? `<input class="qta-input wiz-alt-in" autocomplete="off" autocorrect="off" spellcheck="false" data-alt-new="${i}" placeholder="es. farina di riso" autocomplete="off" autocorrect="off" spellcheck="false">` : `<button class="btn-link" data-wiz="add-alt" data-idx="${i}">＋ variante</button>`}</div>` : "";
     // il contenitore dello swipe (.sw) è già nell'HTML: così swipe.js non sposta la riga e il campo appena aperto resta col cursore (e la tastiera)
     return `<div class="sw"><div class="wiz-ing ${ing.nome || !ing.cercato ? "" : "da-fare"}${ing._errore ? " wiz-errore" : ""}">
         ${nomeHTML}
@@ -2179,32 +2181,44 @@ function wizardHTML() {
     <div class="wiz-sez">
       <div class="wiz-sez-t">Procedimento <span class="hint-inline">facoltativo</span></div>
       <div class="wiz-steps-list">
-        ${r.passaggi.map((p, i) => `<div class="wiz-step">
+        ${r.passaggi.map((p, i) => `<div class="sw"><div class="wiz-step">
           <span class="wiz-num">${i + 1}</span>
           <textarea class="qta-input wiz-ta" data-step="${i}" placeholder="descrivi il passaggio…">${esc(p)}</textarea>
           <button class="lib-del" data-wiz="del-step" data-idx="${i}" aria-label="Rimuovi">${ICONA_CESTINO}</button>
-        </div>`).join("")}
+        </div></div>`).join("")}   <!-- .sw già nell'HTML: lo swipe non sposta la riga e il passaggio nuovo tiene il cursore (a capo = nuovo passaggio) -->
       </div>
       <button class="btn-link" data-wiz="add-step">＋ Passaggio</button>
       <div class="foto-stato" id="foto-stato-proc"></div>
     </div>
 
     <datalist id="dl-ali">${Object.keys(window.ALIMENTI || {}).map(n => `<option value="${esc(n)}">`).join("")}</datalist>
-    <div class="wiz-fondo">${macroRigaHTML(r)}<button class="btn block wiz-salva" data-wiz="save">✓ Salva ricetta</button>${r.originale ? "" : `<button class="btn-link wiz-annulla" data-wiz="annulla">Annulla</button>`}</div>`;
+    <div class="wiz-fondo"><div class="wiz-fondo-mini"><span id="wiz-macro-mini">${macroMiniTesto(r)}</span><button type="button" class="btn wiz-fine" data-wiz="fine">Fine</button></div>${macroRigaHTML(r)}<button class="btn block wiz-salva" data-wiz="save">✓ Salva ricetta</button>${r.originale ? "" : `<button class="btn-link wiz-annulla" data-wiz="annulla">Annulla</button>`}</div>`;
 }
 
 // Ridisegna il wizard conservando lo scroll (per add/del riga e navigazione)
+let _wizRidisegno = false;
 function renderWizard() {
   const sheet = document.querySelector(".modal-sheet");
   const sc = sheet ? sheet.scrollTop : 0;
-  document.getElementById("modal-content").innerHTML = wizardHTML();
+  const html = wizardHTML();
+  _wizRidisegno = true;   // togliendo i campi vecchi il browser manda ancora il loro «change» col testo vecchio: in quel momento non si ascolta
+  try { document.getElementById("modal-content").innerHTML = html; } finally { _wizRidisegno = false; }
+  document.querySelectorAll("#modal-content .wiz-ta").forEach(cresciPassaggio);
   const s2 = document.querySelector(".modal-sheet");
   if (s2) s2.scrollTop = sc;
 }
 function aggiornaMacroLive() {
   const el = document.getElementById("wiz-macro");
   if (el && nuovaRic) el.outerHTML = macroRigaHTML(nuovaRic);
+  const mi = document.getElementById("wiz-macro-mini"); if (mi && nuovaRic) mi.textContent = macroMiniTesto(nuovaRic);
 }
+// con la tastiera aperta, al posto del riquadro grande e di «Salva ricetta»: una riga sottile con le kcal e «Fine» (chiude la tastiera)
+function macroMiniTesto(r) {
+  const m = calcolaMacro(r), n = Math.max(1, Math.round(+r.porzioni || 1)), per = (v) => Math.round(v / n);
+  return `${per(m.kcal)} kcal · P ${per(m.proteine)} · C ${per(m.carboidrati)} · G ${per(m.grassi)}${n > 1 ? ` (1 ${r.pezzo || "porzione"})` : ""}`;
+}
+// i passaggi del procedimento crescono con il testo (niente riquadri da due righe in cui non si vede cosa scrivi)
+function cresciPassaggio(t) { if (!t) return; t.style.height = "auto"; t.style.height = (t.scrollHeight + 2) + "px"; }
 
 function salvaNuovaRicetta() {
   const r = nuovaRic;
@@ -2337,7 +2351,8 @@ function azioneWizard(a, idx, k) {
   else if (a === "pasto") { leggiIngredientiIncollati(); scegliPasto(nuovaRic, idx); renderWizard(); }
   else if (a === "add-alt") { nuovaRic.ingredienti[+idx]._nuovaAlt = true; renderWizard(); const inp = document.querySelector("[data-alt-new]"); if (inp) inp.focus(); }
   else if (a === "del-alt") { const ing = nuovaRic.ingredienti[+idx]; if (ing && ing.alt) { ing.alt.splice(+k, 1); if (!ing.alt.length) delete ing.alt; } renderWizard(); }
-  else if (a === "add-step") { nuovaRic.passaggi.push(""); renderWizard(); }
+  else if (a === "add-step") { nuovaRic.passaggi.push(""); renderWizard(); const t = document.querySelector(`#modal-content [data-step="${nuovaRic.passaggi.length - 1}"]`); if (t) t.focus(); }
+  else if (a === "fine") { if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); }   // «Fine»: si chiude la tastiera e torna «Salva ricetta»
   else if (a === "del-step") { nuovaRic.passaggi.splice(+idx, 1); if (!nuovaRic.passaggi.length) nuovaRic.passaggi.push(""); renderWizard(); }
 }
 
@@ -2360,11 +2375,35 @@ function wizSuggerisci(inp, soloAlternative) {
   box.id = "wiz-sug"; box.className = "wiz-sug";
   box.innerHTML = lista.map(n => `<button type="button" class="autoc-voce" data-wiz-sug="${esc(n)}" data-ing="${inp.dataset.ing}">${esc(n)}${typeof avvisoEsclusoHTML === "function" ? avvisoEsclusoHTML(n) : ""}</button>`).join("");
   inp.closest(".wiz-ing").after(box);
+  // i suggerimenti devono vedersi: se finiscono sotto la barra in fondo (o sotto la tastiera), il pannello sale quanto basta, senza far sparire il campo
+  requestAnimationFrame(() => {
+    const sh = inp.closest(".modal-sheet"), f = document.querySelector("#modal-content .wiz-fondo"); if (!sh || !f || !box.isConnected) return;
+    const lim = f.getBoundingClientRect().top - 6, bb = box.getBoundingClientRect(), su = inp.getBoundingClientRect().top - sh.getBoundingClientRect().top - 8;
+    if (bb.bottom > lim && su > 0) sh.scrollTop += Math.min(bb.bottom - lim, su);
+  });
 }
 
+// «＋ variante»: mentre scrivi l'alternativa («sciropp…») compaiono gli alimenti, come nel campo dell'ingrediente
+function wizSuggerisciAlt(inp) {
+  const old = document.getElementById("wiz-sug"); if (old) old.remove();
+  const i = +inp.dataset.altNew, x = nuovaRic && nuovaRic.ingredienti[i], q = inp.value.trim();
+  if (!x || !q || typeof cercaAlimenti !== "function") return;
+  const lista = cercaAlimenti(q).filter(n => n !== x.nome && !(x.alt || []).includes(n) && !(typeof PIATTI_PRONTI !== "undefined" && PIATTI_PRONTI.has(n))).slice(0, 6);
+  if (!lista.length) return;
+  const box = document.createElement("div");
+  box.id = "wiz-sug"; box.className = "wiz-sug";
+  box.innerHTML = lista.map(n => `<button type="button" class="autoc-voce" data-wiz-sug-alt="${esc(n)}" data-ing="${i}">${esc(n)}${typeof avvisoEsclusoHTML === "function" ? avvisoEsclusoHTML(n) : ""}</button>`).join("");
+  inp.closest(".wiz-ing").after(box);
+  requestAnimationFrame(() => {   // visibili sopra la barra in fondo
+    const sh = inp.closest(".modal-sheet"), f = document.querySelector("#modal-content .wiz-fondo"); if (!sh || !f || !box.isConnected) return;
+    const lim = f.getBoundingClientRect().top - 6, bb = box.getBoundingClientRect(), su = inp.getBoundingClientRect().top - sh.getBoundingClientRect().top - 8;
+    if (bb.bottom > lim && su > 0) sh.scrollTop += Math.min(bb.bottom - lim, su);
+  });
+}
 // Aggiorna lo stato della ricetta in costruzione mentre l'utente digita
 function wizFieldUpdate(e) {
   if (!nuovaRic || !document.querySelector("#modal-content .wiz-salva")) return;   // solo dentro il pannello della ricetta
+  if (_wizRidisegno || (e.target && !e.target.isConnected)) return;   // un campo appena ridisegnato manda ancora il suo «change» col testo vecchio (es. «sciropp» dopo aver scelto «Sciroppo d'acero»): si ignora
   const campo = e.target.closest("[data-campo]");
   if (campo) {
     const k = campo.dataset.campo;
@@ -2394,6 +2433,7 @@ function wizFieldUpdate(e) {
   }
   const an = e.target.closest("[data-alt-new]");
   if (an) {
+    if (e.type === "input") { wizSuggerisciAlt(an); return; }   // come per gli ingredienti: mentre scrivi compaiono gli alimenti
     if (e.type !== "change") return;
     const ing = nuovaRic.ingredienti[+an.dataset.altNew], v = an.value.trim();
     if (!ing) return;
@@ -2404,7 +2444,22 @@ function wizFieldUpdate(e) {
     renderWizard(); return;
   }
   const step = e.target.closest("[data-step]");
-  if (step) { nuovaRic.passaggi[+step.dataset.step] = step.value; return; }
+  if (step) {
+    if (e.type !== "input") return;   // il testo si salva mentre scrivi
+    const i = +step.dataset.step, v = step.value;
+    // andando a capo (o incollando un testo su più righe) ogni riga diventa un passaggio; i numeri «1.» incollati si tolgono (li mette l'app)
+    if (v.includes("\n")) {
+      const fine = /\n\s*$/.test(v), aCapi = (v.match(/\n/g) || []).length;
+      const parti = v.split(/\r?\n/).map(x => x.replace(/^\s*(?:\d{1,2}\s*[.):-]|[-•*·])\s*/, "").trim()).filter(Boolean);
+      if (fine || !parti.length) parti.push("");
+      nuovaRic.passaggi.splice(i, 1, ...parti);
+      renderWizard();
+      const ult = document.querySelector(`#modal-content [data-step="${i + parti.length - 1}"]`);
+      if (ult) { ult.focus({ preventScroll: true }); const pos = aCapi === 1 ? 0 : ult.value.length; ult.setSelectionRange(pos, pos); }   // un solo a capo: il cursore all'inizio del passaggio nuovo
+      return;
+    }
+    nuovaRic.passaggi[i] = v; cresciPassaggio(step); return;
+  }
 }
 
 // Numero di ricette uniche (i principali valgono pranzo e cena: contano una volta)
@@ -3381,6 +3436,19 @@ document.addEventListener("DOMContentLoaded", () => {
     it.u = un.value; if (typeof salvaUnitaPreferita === "function") salvaUnitaPreferita(it.nome, un.value); if (typeof qtaPezziInteri === "function") it.qta = qtaPezziInteri(it.nome, it.u, +it.qta); aggAggiorna();
   });
   document.getElementById("modal-content").addEventListener("change", wizFieldUpdate);
+  // «Fine» della barra sottile: il campo resta attivo finché il tocco non è finito (niente salti sotto il dito), poi si chiude la tastiera
+  document.getElementById("modal-content").addEventListener("pointerdown", (e) => { if (e.target.closest && e.target.closest(".wiz-fine")) e.preventDefault(); });
+  // un'alternativa suggerita: si aggiunge subito come «oppure …» (prima che il campo perda il fuoco)
+  document.getElementById("modal-content").addEventListener("pointerdown", (e) => {
+    const b = e.target.closest && e.target.closest("[data-wiz-sug-alt]");
+    if (!b || !nuovaRic) return;
+    const x = nuovaRic.ingredienti[+b.dataset.ing]; if (!x) return;
+    e.preventDefault();
+    const n = b.dataset.wizSugAlt;
+    if (n !== x.nome && !(x.alt || []).includes(n)) x.alt = (x.alt || []).concat(n);
+    delete x._nuovaAlt;
+    renderWizard();
+  });
   // toccando un'opzione si sceglie subito (prima che il campo perda il fuoco)
   document.getElementById("modal-content").addEventListener("pointerdown", (e) => {
     const b = e.target.closest && e.target.closest("[data-wiz-sug]");

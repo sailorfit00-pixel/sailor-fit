@@ -116,7 +116,7 @@ select.qta-input { text-align: left; }
 .wiz-macro strong { color: var(--accent); font-size: 20px; }
 .wiz-step { display: flex; gap: 8px; align-items: flex-start; margin-bottom: 8px; }
 .wiz-num { flex: 0 0 auto; width: 24px; height: 24px; border-radius: 50%; background: var(--card2); color: var(--muted); display: flex; align-items: center; justify-content: center; font-size: 12px; margin-top: 6px; }
-.wiz-ta { flex: 1; text-align: left; min-height: 44px; resize: vertical; font-family: inherit; }
+.wiz-ta { flex: 1; text-align: left; min-height: 44px; resize: none; overflow: hidden; font-family: inherit; }   /* cresce col testo (cresciPassaggio) */
 .wiz-nav { display: flex; justify-content: space-between; gap: 10px; margin-top: 18px; }
 .wiz-nav .btn, .wiz-nav .btn-sec { margin-top: 0; flex: 1; }
 .r-steps { margin: 0; padding-left: 22px; }
@@ -1096,7 +1096,7 @@ body[data-tab="oggi"] #tab-oggi, body[data-tab="settimana"] #tab-settimana, body
 .sugg-riga em { color: #6cc08b; font-weight: 600; }
 .wiz-alt { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: -2px 0 8px; font-size: 12.5px; color: var(--muted); }
 .chip-alt { border: 1px solid var(--lilla, #b79cf5); background: rgba(var(--lilla-rgb),.12); color: inherit; border-radius: 999px; padding: 3px 9px; font: inherit; font-size: 12.5px; cursor: pointer; }
-.wiz-alt-in { max-width: 190px; padding: 5px 8px; }
+.wiz-alt-in { flex: 1 1 150px; min-width: 130px; max-width: 220px; padding: 5px 8px; text-align: left; }   /* la variante che scrivi si legge tutta (prima 60 px: «ciropp») */
 .var-furbo { display: flex; flex-direction: column; gap: 3px; text-align: left; width: 100%; margin-top: 4px; padding: 9px 11px; border-radius: 14px; border: 1px dashed var(--lilla, #b79cf5); background: rgba(var(--lilla-rgb),.08); color: inherit; font: inherit; font-size: 13.5px; cursor: pointer; }
 .var-furbo span { color: var(--muted); }
 .var-furbo em { font-style: normal; font-size: 12.5px; font-weight: 600; color: #6cc08b; }
@@ -2548,3 +2548,11 @@ body:has(#scan-video) .tabbar .tab-detta, body:has(.scan-stato) .tabbar .tab-det
 .soliti { margin: 12px 0 4px; }
 .soliti .rec-ripeti { margin-bottom: 4px; border-style: dashed; border-color: var(--lilla); background: transparent; }
 .soliti .rec-testa { margin: 14px 0 8px; }
+
+/* Ricetta: con la tastiera aperta il fondo diventa una riga sottile (kcal + «Fine»), così resta spazio per scrivere e si vedono i suggerimenti */
+.wiz-fondo-mini { display: none; }
+body.tastiera #modal-content .wiz-fondo { margin-top: 10px; padding: 6px 2px 4px; }
+body.tastiera #modal-content .wiz-fondo > :not(.wiz-fondo-mini) { display: none; }
+body.tastiera #modal-content .wiz-fondo-mini { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.wiz-fondo-mini span { color: var(--muted); font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wiz-fondo-mini .wiz-fine { flex: 0 0 auto; width: auto; min-height: 36px; padding: 6px 22px; margin: 0; }
