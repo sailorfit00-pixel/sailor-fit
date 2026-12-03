@@ -2260,7 +2260,9 @@ function salvaNuovaRicetta() {
   let custom = leggiCustom();
   if (r.originale) {
     // Modifica: la versione precedente viene sostituita (le ricette di base vengono nascoste)
-    if (custom.some(x => x.nome === r.originale)) custom = custom.filter(x => x.nome !== r.originale);
+    const prima = custom.find(x => x.nome === r.originale);
+    if (!prima || prima.adatta) base.adatta = true;   // modifichi una ricetta dell'app: la porzione continua ad adattarsi come prima (le tue ricette restano come le scrivi)
+    if (prima) custom = custom.filter(x => x.nome !== r.originale);
     else { const n = leggiNascoste(); n.add(r.originale); salvaNascoste(n); }
   }
   pasti.forEach(p => custom.push(Object.assign({}, base, { pasto: p, ingredienti: clone(base.ingredienti), passaggi: base.passaggi.slice() })));
@@ -2287,6 +2289,7 @@ function rendiRicettaFit(nome, mosse) {
   const primaC = JSON.stringify(leggiCustom()), primaN = JSON.stringify([...leggiNascoste()]);
   const m = calcolaMacro(o), pasti = [...new Set(versioni.map(x => x.pasto))];
   const base = Object.assign({}, o, { custom: true, kcal: m.kcal, proteine: m.proteine, carboidrati: m.carboidrati, grassi: m.grassi });
+  if (!versioni[0].custom || versioni[0].adatta) base.adatta = true;   // versione «più fit» di una ricetta dell'app: la porzione continua ad adattarsi al tuo obiettivo
   delete base._orig;
   let custom = leggiCustom();
   if (custom.some(x => x.nome === nome)) custom = custom.filter(x => x.nome !== nome);

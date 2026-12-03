@@ -609,6 +609,8 @@ function togliRicettaViva(n) {
 // fonte di proteine (carne, pesce, tofu…) oltre una porzione ragionevole per un pasto
 const fonteEsagerata = (i) => { const a = (window.ALIMENTI || {})[i.nome]; if (!a || a[1] < 12) return false;
   const max = (typeof GRAMMI_MAX_FONTI !== "undefined" && GRAMMI_MAX_FONTI[i.nome]) || 250; return i.qta > max * 1.1; };
+// Ricetta scritta da te (non quelle dell'app, né la versione «più fit» di una ricetta dell'app): la porzione è quella che hai scritto
+const dosiComeScritte = (r) => !!(r && r.custom && !r.adatta && !r._orig);
 function porzioneSuMisura(r, target) {
   let m, nome = r.nome;
   if (r._orig) {
@@ -627,6 +629,8 @@ function porzioneSuMisura(r, target) {
       .sort((a, b) => a.p - b.p)[0].x;
     m = versioneAPezzi(r._orig, k);
     nome = nomeRicettaConPezzi(r, k);
+  } else if (dosiComeScritte(r)) {
+    m = r;   // le tue ricette: 1 porzione = le dosi che hai scritto, non si adattano (se è troppa, l'anteprima suggerisce ½ porzione)
   } else {
     const sc = fattoriScala({ kcal: 0, proteine: 0, carboidrati: 0, grassi: 0 }, [r], target);
     m = scalaPasto(r, sc.fc, sc.fg);

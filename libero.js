@@ -204,6 +204,8 @@ const unitaDi = (it) => {
   if (u === "pz" && !(window.PESO_PZ || {})[it.nome]) return "g";
   // senza un'unità scelta per questa riga: i pezzi solo se tornano (interi o mezzi), altrimenti grammi («165 g di banana», non «1,4 banane»)
   if (u === "pz" && !it.unita && +it.qta > 0 && typeof pezziPuliti === "function" && !pezziPuliti(it.nome, it.qta / window.PESO_PZ[it.nome])) return UNITA_LIQUIDI.test(it.nome) ? "ml" : "g";
+  // anche con i pezzi scelti: meno di mezzo frutto grande (o di un pezzo piccolo) si legge meglio in grammi («30 g di banana», non «0,3 pz»: es. mezza porzione di una ricetta)
+  if (u === "pz" && it.unita && +it.qta > 0) { const pz = window.PESO_PZ[it.nome], conta = it.qta / pz; if (conta < (pz >= 30 ? 0.5 : 1) - 0.02) return UNITA_LIQUIDI.test(it.nome) ? "ml" : "g"; }
   if ((u === "cucchiaio" || u === "cucchiaino") && !puoUsareCucchiai(it.nome)) return "g";
   return u;
 };
@@ -316,15 +318,21 @@ function cercaRicetteTesto(q, n = 5) {
     if (ok) viste.add(r.nome);
     return ok;
   }).map(quota).map(x => Object.assign(x, { no: typeof ricettaConEsclusi === "function" && ricettaConEsclusi(x.r) }))
-    .sort((a, b) => (a.no - b.no) || (b.q - a.q) || (a.k - b.k)).slice(0, n);   // quelle con ingredienti che hai escluso in fondo
+    .map(x => Object.assign(x, { mia: !!x.r.custom, inizia: norm(x.r.nome).startsWith(nq) }))
+    .sort((a, b) => (a.no - b.no) || (b.mia - a.mia) || (b.inizia - a.inizia) || (b.q - a.q) || (a.k - b.k)).slice(0, n);   // prima le tue ricette, poi quelle che iniziano con la parola scritta; quelle con ingredienti che hai escluso in fondo
 }
 function ricetteTestoHTML(q, attr) {
   // senza ricettario: tra i suggerimenti solo le ricette che hai creato tu
   const mie = funzioneAttiva("ricette") ? null : new Set(leggiCustom().map(r => r.nome));
-  const lista = cercaRicetteTesto(q).filter(x => !mie || mie.has(x.r.nome));
-  if (!lista.length) return "";
+  const tutte = cercaRicetteTesto(q, 40).filter(x => !mie || mie.has(x.r.nome));
+  if (!tutte.length) return "";
+  // al massimo 3 alla volta (l'elenco non diventa lunghissimo); «Mostra di più» ne aggiunge altre 3
+  const c = liberoCtx, nq = norm(q);
+  if (c && c.ricQ !== nq) { c.ricQ = nq; c.ricPiu = 3; }
+  const quante = (c && c.ricPiu) || 3, lista = tutte.slice(0, quante), altre = tutte.length - lista.length;
   return `<div class="autoc-titolo">📖 Ricette</div>` + lista.map(({ r, ps, no }) =>
-    `<button class="autoc-voce autoc-ricetta" ${attr}="${esc(r.nome)}"><b>${esc(r.nome)}</b>${no ? avvisoEsclusoHTML(((r._orig || r).ingredienti || []).map(i => i.nome).find(alimentoEscluso)) : ""}${macroStileHTML(ps.tot)}</button>`).join("");
+    `<button class="autoc-voce autoc-ricetta" ${attr}="${esc(r.nome)}"><b>${esc(r.nome)}</b>${no ? avvisoEsclusoHTML(((r._orig || r).ingredienti || []).map(i => i.nome).find(alimentoEscluso)) : ""}${macroStileHTML(ps.tot)}</button>`).join("")
+    + (altre > 0 ? `<button class="btn-link autoc-piu" data-autoc-piu>Mostra di più (${altre})</button>` : "");
 }
 // Piatti composti da più alimenti diversi: non sono ingredienti. (Il modo di cuocere o preparare un alimento — lesso, al forno, arrosto, carpaccio — resta un ingrediente.) Nel pasto si trovano tra gli alimenti, sopra le ricette; nelle ricette non si propongono.
 const PIATTI_PRONTI = new Set(["Hamburger di manzo", "Pizza margherita", "Pizza marinara", "Pizza diavola", "Pizza capricciosa", "Pizza quattro formaggi", "Pizza al taglio", "Pizza bianca mozzarella funghi e speck", "Sushi", "Panino hamburger", "Panino con prosciutto", "Aperitivo condiviso (tagliere)", "Crostata alla marmellata", "Torta (ciambellone)", "Tiramisù",
@@ -501,22 +509,61 @@ function rirenderLibero() {
   document.getElementById("modal-content").innerHTML = corpoPasto(liberoHTML());
   const s2 = document.querySelector(".modal-sheet");
   if (s2) s2.scrollTop = cambiata ? 0 : sc;
-  if (s2 && anc) { const el = s2.querySelector(anc.sel); if (el) { const d = el.getBoundingClientRect().top - anc.top; if (Math.abs(d) > 1) s2.scrollTop += d; } }
+  if (s2 && anc) tieniFermo(s2, anc);
+}
+// Riporta sotto il dito l'elemento toccato. Se sotto è sparito qualcosa (idee, consigli…) il pannello è più corto e non potrebbe più scorrere fin lì:
+// in fondo si lascia uno spazio vuoto quanto basta (sparisce al prossimo ridisegno), così la schermata non scivola giù
+function tieniFermo(s, ancore) {
+  const mc = document.getElementById("modal-content");
+  const anc = [].concat(ancore).find(a => s.querySelector(a.sel)); if (!anc) return;   // il primo punto di riferimento che c'è ancora (se hai cambiato o tolto un ingrediente, la sua riga)
+  for (let i = 0; i < 3; i++) {
+    const el = s.querySelector(anc.sel); if (!el) return;
+    const d = el.getBoundingClientRect().top - anc.top; if (Math.abs(d) <= 1) return;
+    const voluto = s.scrollTop + d, max = s.scrollHeight - s.clientHeight;
+    if (voluto > max + 1 && mc) {
+      let sp = mc.querySelector(".spazio-fermo");
+      if (!sp) { sp = document.createElement("div"); sp.className = "spazio-fermo"; sp.setAttribute("aria-hidden", "true"); const barra = mc.querySelector(".barra-salva"); if (barra && barra.parentNode) barra.parentNode.insertBefore(sp, barra); else mc.appendChild(sp); }
+      sp.style.height = (sp.offsetHeight + Math.ceil(voluto - max)) + "px";
+    }
+    s.scrollTop = voluto;
+  }
+}
+// Toccando un consiglio furbo «Aggiungi 30 g di avocado», un'idea o uno dei tuoi soliti l'alimento va in «Da aggiungere», in alto: la schermata sale fin lì,
+// così vedi cosa stai aggiungendo, puoi cambiare la quantità e poi confermare con ✓ Aggiungi
+function mostraDaAggiungere(nome) {
+  const s = document.querySelector(".modal-sheet"), box = s && s.querySelector(".pm-nuovi");
+  if (!box) return;
+  const c = liberoCtx, k = c ? c.items.findIndex(x => x.grp == null && x.nuovo && x.nome === nome) : -1;
+  const riga = k >= 0 ? s.querySelector(`[data-lib-qta="${k}"]`) : null;
+  const barra = s.querySelector(".barra-salva"), sotto = s.getBoundingClientRect().bottom - (barra ? barra.offsetHeight : 0);
+  const testa = s.querySelector(".modal-testa");   // la fascia in alto con la ✕ resta ferma mentre scorri: «Da aggiungere» va subito sotto
+  const cima = s.getBoundingClientRect().top + (testa ? testa.offsetHeight : 0) + 8;
+  let d = box.getBoundingClientRect().top - cima;                                   // «Da aggiungere» in cima al foglio…
+  const fine = riga ? (riga.closest(".lib-riga, .pm-riga, .voce") || riga).getBoundingClientRect().bottom + 70 : 0;   // …purché la riga nuova (con i pulsanti rapidi) resti sopra la barra
+  if (riga && fine - d > sotto) d = fine - sotto;
+  if (Math.abs(d) > 1) s.scrollTo({ top: s.scrollTop + d, behavior: "smooth" });
 }
 let _toccatoLibero = null, _toccatoQuando = 0;
 document.addEventListener("pointerdown", (e) => { const t = e.target.closest && e.target.closest(".modal-sheet [data-lib-step], .modal-sheet [data-lib-qta], .modal-sheet [data-voce-toggle], .modal-sheet [data-grp-toggle], .modal-sheet button, .modal-sheet input, .modal-sheet select");
   if (t) { _toccatoLibero = t; _toccatoQuando = Date.now(); } }, true);
+// Punti di riferimento per tenere ferma la schermata: l'elemento toccato e, se sparisce (scegli un sostituto, togli col cestino…), la riga dell'ingrediente
 function ancoraLibero(sheet) {
   const a = document.activeElement, cand = [a && sheet.contains(a) && a !== document.body ? a : null, Date.now() - _toccatoQuando < 15000 ? _toccatoLibero : null];
+  const out = [], unico = (sel) => { try { return sheet.querySelectorAll(sel).length === 1; } catch (e) { return false; } };
+  const aggiungi = (el, sel) => { if (el && sel && unico(sel) && !out.some(x => x.sel === sel)) out.push({ sel, top: el.getBoundingClientRect().top }); };
   for (const el of cand) {
     if (!el || !el.isConnected || !sheet.contains(el)) continue;
     const attr = [...el.attributes].filter(x => x.name.startsWith("data-") && x.name !== "data-pz");
-    if (!attr.length) continue;
-    const sel = el.tagName.toLowerCase() + attr.map(x => `[${x.name}="${CSS.escape(x.value)}"]`).join("");
-    try { if (sheet.querySelectorAll(sel).length !== 1) continue; } catch (e) { continue; }
-    return { sel, top: el.getBoundingClientRect().top };
+    if (attr.length) aggiungi(el, el.tagName.toLowerCase() + attr.map(x => `[${x.name}="${CSS.escape(x.value)}"]`).join(""));
+    // la riga dell'ingrediente: stesso numero anche dopo averlo cambiato; dopo il cestino è la riga che prende il suo posto
+    const d = el.dataset || {}, k = d.sostScegli ?? d.libNomeEdit ?? d.libDel ?? d.libQta ?? (d.libStep != null ? String(d.libStep).split("|")[0] : null);
+    if (k != null && /^\d+$/.test(String(k))) { const q = sheet.querySelector(`input[data-lib-qta="${k}"]`); if (q) aggiungi(q, `input[data-lib-qta="${k}"]`); }
+    // altrimenti il blocco che lo contiene (scheda, ricetta, riga)
+    const blocco = el.closest("[data-grp-toggle], [data-voce-toggle], .lib-riga, .pm-gruppo, .pm-voce");
+    const bd = blocco && [...blocco.attributes].filter(x => x.name.startsWith("data-"));
+    if (bd && bd.length) aggiungi(blocco, blocco.tagName.toLowerCase() + bd.map(x => `[${x.name}="${CSS.escape(x.value)}"]`).join(""));
   }
-  return null;
+  return out.length ? out : null;
 }
 // -------- Consiglio furbo mentre componi il pasto: cosa cambiare, in base a come sta andando la giornata --------
 // Oltre agli scambi "più leggeri" delle ricette, qui ci sono anche quelli che spostano i macro: più proteine, meno grassi, meno carboidrati.
@@ -995,7 +1042,7 @@ function campoAggiungiHTML(c) {
 }
 // «2 pz», «½ pz» solo se i pezzi tornano (interi o mezzi); altrimenti in grammi: niente «4,4 pz» di fette biscottate
 function doseLeggibile(nome, g) {
-  const u = unitaDi({ nome }), gu = grammiPerUnita(nome, u), n = gu ? g / gu : 0;
+  const u = unitaDi({ nome, qta: g }), gu = grammiPerUnita(nome, u), n = gu ? g / gu : 0;
   const passo = gu >= 30 ? 2 : 1;   // mezzo pezzo solo per pezzi grandi (½ banana sì, ½ mandorla no)
   if (gu && n >= 0.5 && Math.abs(n * passo - Math.round(n * passo)) < 0.08) return `${fmtQta(Math.round(n * passo) / passo)} ${sigleUnita(u)}`;
   return `${Math.round(g)} ${UNITA_LIQUIDI.test(nome) ? "ml" : "g"}`;
@@ -1155,6 +1202,13 @@ function anteprimaRicetta(c, nomeRicetta) {
     ps.items = m.ingredienti.filter(i => i.unita !== "q.b." && A[i.nome]).map(i => ({ nome: i.nome, qta: Math.round(grammiIng(i)) }));
     ps.nome = nomeRicettaConPezzi(r, kScelto); ps.k = kScelto;
   }
+  if (!r._orig) {   // ricetta singola: si sceglie quante porzioni già qui (½ alla volta), prima di aggiungerla
+    const kS = c.antK || 1;
+    // le tue ricette restano come le hai scritte: se 1 porzione è troppa per quello che resta al pasto, si suggerisce mezza porzione
+    ps.kMisura = typeof dosiComeScritte === "function" && dosiComeScritte(r) && ps.tot.kcal > targetResiduoPasto(c.data, c.pasto).kcal * 1.15 ? 0.5 : 1;
+    if (kS !== 1) { ps.items = ps.items.map(x => Object.assign({}, x, { qta: Math.round(x.qta * kS) })); ps.nome = nomeRicettaConPezzi(r, kS); }
+    ps.k = kS;
+  }
   const items = ps.items.map(x => ({ nome: x.nome, qta: x.qta }));
   const tmp = { items, ricetta: r.nome, data: c.data, pasto: c.pasto };
   const mosse = aPezzi(r._orig || r) ? [] : mosseFit(tmp).slice(0, 1);   // un «Più fit» alla volta (il migliore); niente per le ricette a teglia (banana bread…)
@@ -1197,9 +1251,10 @@ function indietroAnteprima() {
   c.anteprima = null; c.fitApplicato = null; c.confermaFit = false; c.antQta = null; c.antK = null; c.antUni = null; rirenderLibero(); return true;
 }
 // le quantità dell'anteprima (con «Più fit» se applicato) e quelle che hai cambiato tu a mano
+// (l'unità si sceglie con la quantità: i pezzi solo se tornano, mezza banana sì, «0,3 pz» no)
 function anteprimaItemsModificati(c, a) {
   const base = c.fitApplicato === "ora" ? a.fit : a.items, mod = c.antQta || {};
-  return base.map((it, k) => { const u = (c.antUni && c.antUni[k]) || unitaDi({ nome: it.nome }); return { nome: it.nome, qta: mod[k] != null ? mod[k] : qtaPezziInteri(it.nome, u, it.qta), u }; });   // tortilla, piadina…: pezzi interi
+  return base.map((it, k) => { const u = (c.antUni && c.antUni[k]) || unitaDi({ nome: it.nome, qta: it.qta }); return { nome: it.nome, qta: mod[k] != null ? mod[k] : qtaPezziInteri(it.nome, u, it.qta), u }; });   // tortilla, piadina…: pezzi interi
 }
 function anteprimaHTML(c) {
   const a = anteprimaRicetta(c, c.anteprima); if (!a) { c.anteprima = null; return ""; }
@@ -1212,7 +1267,7 @@ function anteprimaHTML(c) {
   const ora = c.fitApplicato === "ora";
   const items = anteprimaItemsModificati(c, a), tot = macroDa(items);   // le quantità che hai cambiato tu contano nel totale
   const riga = (it, k) => rigaQuantitaHTML("ant", k, it, it.u);
-  const rp = a.r._orig && typeof etichettaPezzi === "function" ? a.r._orig : null;
+  const rp = typeof etichettaPezzi === "function" ? a.r._orig || a.r : null;   // anche le ricette singole: − 1 porzione ＋
   const misura = rp && a.ps.kMisura !== a.ps.k ? `<button class="btn-link ant-misura" data-ant-misura>≈ ${esc(String(etichettaPezzi(rp, a.ps.kMisura)))} per il tuo obiettivo</button>` : "";
   const cont = rp ? `<div class="ant-cont"><span class="pm-contatore pm-cont-grande"><button class="nav-btn" data-ant-pz="-1" aria-label="Meno porzioni">−</button><b>${esc(String(etichettaPezzi(rp, a.ps.k)))}</b><button class="nav-btn" data-ant-pz="1" aria-label="Più porzioni">＋</button></span>${misura}</div>` : "";
   const fit = c.fitApplicato ? `<p class="ant-fatto">✓ Più fit applicato ${ora ? "solo questa volta" : "sempre"}</p>`
@@ -1487,6 +1542,7 @@ function salvaPiattoComeRicetta(c, nomeScritto) {
 // Altrimenti si scrive in grammi, che possono essere qualsiasi («165 g di banana»): niente «1,4 banane»
 function pezziPuliti(nome, conta) {
   const pz = (window.PESO_PZ || {})[nome] || 0, m = pz >= 30 ? 2 : 1;
+  if (pz && pz < 5 && conta > 10.02) return false;   // pezzi piccolissimi (mandorle, nocciole, pistacchi…): oltre 10 si contano in grammi («30 g», non «25 mandorle»)
   return conta >= (m === 2 ? 0.5 : 1) - 0.02 && Math.abs(conta * m - Math.round(conta * m)) < 0.04;
 }
 // nei nomi dei pasti alcuni alimenti dal nome lungo si accorciano (il nome completo resta nella riga dell'ingrediente)
@@ -1527,7 +1583,7 @@ function porzioneSolita(nome) {
 const sigleUnita = (u) => u === "pz" ? "pz" : u === "cucchiaio" ? "cucc." : u === "cucchiaino" ? "c.ino" : u;
 // "1 pz", "150 g", "2 cucc." per una dose in grammi, nell'unità in cui leggi quell'alimento
 function etichettaDose(nome, g) {
-  const u = unitaDi({ nome }), gu = grammiPerUnita(nome, u);
+  const u = unitaDi({ nome, qta: g }), gu = grammiPerUnita(nome, u);
   return gu ? `${fmtQta(g / gu)} ${sigleUnita(u)}` : `${Math.round(g)} ${UNITA_LIQUIDI.test(nome) ? "ml" : "g"}`;
 }
 // dopo un'aggiunta il campo resta pronto per il prossimo alimento (la tastiera non si chiude)
@@ -1861,7 +1917,7 @@ document.addEventListener("DOMContentLoaded", () => {
     const antPz = e.target.closest("[data-ant-pz]");   // porzioni − / ＋ nell'anteprima
     if (antPz && c.anteprima) {
       const r = ricette.find(x => x.nome === c.anteprima), a = anteprimaRicetta(c, c.anteprima);
-      if (r && r._orig && a) { c.antK = prossimoPasso(a.ps.k, +antPz.dataset.antPz, passoPezzi(r._orig)); c.antQta = {}; c.fitApplicato = null; rirenderLibero(); }
+      if (r && a) { c.antK = prossimoPasso(a.ps.k, +antPz.dataset.antPz, r._orig ? passoPezzi(r._orig) : 0.5); c.antQta = {}; c.fitApplicato = null; rirenderLibero(); }   // singole: mezza porzione alla volta
       return;
     }
     const antSt = e.target.closest("[data-ant-step]");   // − / ＋ sulla quantità
@@ -1923,7 +1979,7 @@ document.addEventListener("DOMContentLoaded", () => {
     if (sq) { const [k, g] = sq.dataset.libSetq.split("|").map(Number); if (c.items[k]) { c.items[k].qta = g; c.items[k].lock = true; ricalcolaLibero(); rirenderLibero(); } return; }   // consiglio furbo: porta la quantità a quella proposta
     const add = e.target.closest("[data-lib-add]");   // anche un consiglio furbo va in «Da aggiungere», con la sua quantità già scritta
     if (add && add.closest("#lib-autoc") && c.items.some(x => x.grp == null && x.nome === add.dataset.libAdd)) { chiediDoppioneQui(c, add, add.dataset.libAdd, +add.dataset.libG); return; }   // recente già nel pasto: la domanda subito
-    if (add) { const dalCampo = !!add.closest("#lib-autoc"); aggiungiAlimento(c, add.dataset.libAdd, +add.dataset.libG, add.dataset.libFisso === "1"); ricalcolaLibero(); rirenderLibero(); if (dalCampo) rifocusInput(); return; }
+    if (add) { const dalCampo = !!add.closest("#lib-autoc"), daFurbo = !dalCampo; const ok = aggiungiAlimento(c, add.dataset.libAdd, +add.dataset.libG, add.dataset.libFisso === "1"); ricalcolaLibero(); rirenderLibero(); if (dalCampo) rifocusInput(); if (daFurbo && ok) mostraDaAggiungere(add.dataset.libAdd); return; }
     const dp = e.target.closest("[data-lib-doppio]");
     if (dp) {   // risposta al «c'è già»: somma alla riga presente, oppure niente
       const d = c.doppione, gia = d && c.items.find(x => x.grp == null && x.nome === d.nome);
@@ -2015,6 +2071,13 @@ document.addEventListener("DOMContentLoaded", () => {
       const cc = liberoCtx, prima = null;   // uno scambio in un pasto è una modifica: si annulla con «Annulla» della barra (o non si salva)
       sostituisciIngrediente(+sc.dataset.sostScegli, sc.dataset.nome, +sc.dataset.g || 0);
       if (prima && typeof mostraToast === "function") mostraToast("Cambiato", "Annulla", () => { if (liberoCtx !== cc) return; cc.items = prima; ricalcolaLibero(); rirenderLibero(); });
+      return;
+    }
+    const piu = e.target.closest("[data-autoc-piu]");   // «Mostra di più» sotto le ricette trovate: altre 3
+    if (piu && liberoCtx) {
+      liberoCtx.ricPiu = (liberoCtx.ricPiu || 3) + 3;
+      const inp = document.getElementById("lib-input");
+      if (piu.closest("#lib-autoc") && inp) mostraAutocompleta(inp.value); else rirenderLibero();
       return;
     }
     const ar = e.target.closest("[data-autoc-ricetta], [data-ignoto-ricetta]");
