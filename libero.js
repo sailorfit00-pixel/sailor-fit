@@ -369,10 +369,12 @@ function mostraAutocompleta(testo) {
   const conQta = !(ultima.match(AUTOC_LEAD) || [""])[0].trim();   // hai già scritto una quantità ("200 pol…")? allora niente dose suggerita
   const dose = (n) => { if (!conQta) return ""; const g = porzioneSolita(n), a = window.ALIMENTI[n]; return g > 0 && a ? `<em class="autoc-dose">${etichettaDose(n, g)} · ${Math.round(a[0] * g / 100)} kcal</em>` : ""; };
   const voce = (n) => `<button class="autoc-voce" data-autoc="${esc(n)}"><span class="autoc-nome">${esc(n)}${avvisoEsclusoHTML(n)}${giaNelPastoHTML(liberoCtx, n)}</span>${dose(n)}</button>`;
-  const ingr = trovati.filter(n => !PIATTI_PRONTI.has(n)).slice(0, 6).map(voce).join("");       // alimenti singoli
-  const piatti = trovati.filter(n => PIATTI_PRONTI.has(n)).slice(0, 4).map(voce).join("");      // già composti
-  // sopra tutti gli alimenti (anche quelli già pronti: pizza, frittata, tiramisù…, che si segnano come un alimento), sotto le ricette
-  const alimenti = ingr + piatti;
+  // sopra gli alimenti (anche quelli già pronti: pizza, frittata, tiramisù…, che si segnano come un alimento), sotto le ricette.
+  // Come per le ricette: al massimo 3 alla volta, nell'ordine di quanto somigliano a ciò che hai scritto; «Mostra di più» ne aggiunge altri 3
+  const tutti = trovati.slice(0, 20), c = liberoCtx;
+  if (c.aliQ !== nq) { c.aliQ = nq; c.aliPiu = 3; }
+  const mostrati = tutti.slice(0, c.aliPiu || 3), altri = tutti.length - mostrati.length;
+  const alimenti = mostrati.map(voce).join("") + (altri > 0 ? `<button class="btn-link autoc-piu" data-autoc-piu-ali>Mostra di più (${altri})</button>` : "");
   box.innerHTML = (alimenti && ricetteHTML ? `<div class="autoc-titolo">🥕 Alimenti</div>` : "") + alimenti + ricetteHTML;
 }
 // -------- Cambiare un ingrediente: tocchi il nome e scrivi il nuovo --------
@@ -460,7 +462,8 @@ function sostituisciIngrediente(k, nome, grammi) {
   const c = liberoCtx, vecchio = c && c.items[k];
   if (!vecchio || !window.ALIMENTI[nome]) return;
   if (c.items.some((x, i) => i !== k && x.nome === nome && x.grp == vecchio.grp)) { avviso("C'è già " + nome.toLowerCase() + " nel pasto."); return rirenderLibero(); }
-  c.items[k] = Object.assign({ nome, cercato: nome, qta: grammi > 0 ? grammi : vecchio.qta, lock: true, grp: vecchio.grp }, vecchio.nuovo ? { nuovo: true } : {});
+  // stessa ora di prima: in «Già mangiato» l'alimento cambiato resta al suo posto (prima saltava in cima, come se fosse appena aggiunto)
+  c.items[k] = Object.assign({ nome, cercato: nome, qta: grammi > 0 ? grammi : vecchio.qta, lock: true, grp: vecchio.grp }, vecchio.nuovo ? { nuovo: true } : {}, vecchio.t != null ? { t: vecchio.t } : {});
   if (c.vociAperte && c.vociAperte.has(vecchio.nome)) { c.vociAperte.delete(vecchio.nome); c.vociAperte.add(nome); }   // la scheda aperta resta aperta sul nuovo alimento // stessa quantità di prima (o quella del consiglio, a parità di calorie); uno «Da aggiungere» resta lì
   rirenderLibero();
 }
@@ -1015,6 +1018,8 @@ function consiglioFurboHTML(c, m, fitMosse = []) {
   return `<div class="furbi"><h4>🌙 Consigli furbi${altre.length > posti ? `<button class="cosa-altre" data-furbo-altro aria-label="Un'altra idea">${ICONA_ALTRE}</button>` : ""}</h4>${mostra.map(x => x.r.html).join("")}</div>`;
 }
 
+// il totale nella barra in basso, sopra Annulla / Aggiungi / Salva: si vede sempre, anche scorrendo
+const totBarraHTML = (m, T) => `<div class="barra-tot r-macro"><span>Totale</span>${macroHaObiettivoHTML(m, T)}</div>`;
 // Quello che hai nel pasto rispetto all'obiettivo, in una riga: "88 / 128 kcal · P 11/11 · C 9/14 · G 0/3" (senza obiettivo, solo i valori)
 function macroHaObiettivoHTML(m, T, senzaKcal) {
   const r = (x) => Math.round(+x || 0), ob = T && (T.proteine + T.carboidrati + T.grassi) > 0;
@@ -1277,9 +1282,9 @@ function anteprimaHTML(c) {
       <span class="ant-fit-nota">Tocca per applicarlo</span>
     </button>` : "";   // niente da alleggerire: non compare niente
   return `<h3 class="modal-title">${esc(a.ps.nome || a.r.nome)}</h3>
-    ${cont}<div class="ant-righe"><div class="r-macro ant-tot">${macroHaObiettivoHTML(sommaConPasto(c, tot), c.target())}${sopraGiornoHTML(c.data, tot.kcal)}</div><div class="lib-righe">${items.map((it, k) => it.qta > 0 || !(c.antQta && c.antQta[k] === 0) ? riga(it, k) : "").join("")}</div></div>
+    ${cont}<div class="ant-righe">${sopraGiornoHTML(c.data, tot.kcal) ? `<div class="r-macro ant-tot">${sopraGiornoHTML(c.data, tot.kcal)}</div>` : ""}<div class="lib-righe">${items.map((it, k) => it.qta > 0 || !(c.antQta && c.antQta[k] === 0) ? riga(it, k) : "").join("")}</div></div>
     ${fit}
-    <div class="barra-salva due"><button class="btn-sec danger" data-ant-chiudi>Annulla</button><button class="btn lib-conferma" data-ant-aggiungi>✓ Aggiungi</button></div>`;
+    <div class="barra-salva due">${totBarraHTML(sommaConPasto(c, tot), c.target())}<button class="btn-sec danger" data-ant-chiudi>Annulla</button><button class="btn lib-conferma" data-ant-aggiungi>✓ Aggiungi</button></div>`;
 }
 const descrMossaFit = (m) => m.tipo === "cambia" ? `${esc(m.r.nome.toLowerCase())} → <b>${esc(m.a.toLowerCase())}</b>` : `${esc(m.r.nome.toLowerCase())}: ${Math.round(m.r.qta)} → <b>${m.nuova} g</b>`;
 // risposta alla conferma: «ora» = solo il piatto che aggiungi; «sempre» = anche la ricetta (con Annulla)
@@ -1486,8 +1491,11 @@ function liberoHTML() {
   const righeBozza = ordine.map(k => righeK[k] + (c.items[k].grp == null ? presetHTML(k) : "")).join("");   // mentre componi: pulsanti rapidi sotto ogni alimento
   // piatti interi da aggiungere (Ripeti, ricette dei mangiati di recente): nome, porzioni, cestino
   const piattiN = (c.piattiNuovi || []).map((p, j) => { const r = typeof pastoRicettaIntatta === "function" ? pastoRicettaIntatta(p) : null;
-    return `<div class="pm-nuovo-piatto"><div class="pnp-testa"><b>${esc(typeof nomeConQuantita === "function" ? nomeConQuantita(p) : p.nome)}</b><span class="pr-kcal">${Math.round(+p.kcal || 0)}<small> kcal</small></span><button class="lib-del" data-nuovo-del="${j}" aria-label="Togli">${ICONA_CESTINO}</button></div>${r && p.nPezzi ? `<span class="pm-contatore pm-cont-grande"><button class="nav-btn" data-nuovo-pz="${j}|-1" aria-label="Meno porzioni">−</button><b>${esc(String(etichettaPezzi(r._orig, p.nPezzi)))}</b><button class="nav-btn" data-nuovo-pz="${j}|1" aria-label="Più porzioni">＋</button></span>` : ""}</div>`; }).join("");
-  const daAggiungere = nuovi.length || piattiN ? `<div class="pm-nuovi"><p class="pm-tot"><span>Da aggiungere</span></p>${piattiN}${nuovi.map(k => righeK[k] + presetHTML(k)).join("")}</div>` : "";
+    return `<div class="pm-nuovo-piatto"><div class="pnp-testa"><b>${esc(typeof nomeConQuantita === "function" ? nomeConQuantita(p) : p.nome)}</b><span class="pr-kcal">${Math.round(+p.kcal || 0)}<small> kcal</small></span><button class="lib-del" data-nuovo-del="${j}" aria-label="Togli">${ICONA_CESTINO}</button></div>${p.proteine != null ? `<div class="lib-macro-nuovo">${macroStileHTML(p, { senzaKcal: true })}</div>` : ""}${r && p.nPezzi ? `<span class="pm-contatore pm-cont-grande"><button class="nav-btn" data-nuovo-pz="${j}|-1" aria-label="Meno porzioni">−</button><b>${esc(String(etichettaPezzi(r._orig, p.nPezzi)))}</b><button class="nav-btn" data-nuovo-pz="${j}|1" aria-label="Più porzioni">＋</button></span>` : ""}</div>`; }).join("");
+  const mBarra = (c.piattiNuovi || []).reduce((t, p) => ({ kcal: t.kcal + (+p.kcal || 0), proteine: t.proteine + (+p.proteine || 0), carboidrati: t.carboidrati + (+p.carboidrati || 0), grassi: t.grassi + (+p.grassi || 0) }), mPasto);   // il pasto come sarà dopo «Aggiungi»
+  // sotto ogni alimento in «Da aggiungere»: kcal e P C G di quella quantità, prima ancora di aggiungerlo (un alimento senza valori: niente riga)
+  const macroNuovoHTML = (it) => { const m = macroDa([it]); return m.kcal > 0 || m.proteine + m.carboidrati + m.grassi > 0 ? `<div class="lib-macro-nuovo">${macroStileHTML(m)}</div>` : ""; };
+  const daAggiungere = nuovi.length || piattiN ? `<div class="pm-nuovi"><p class="pm-tot"><span>Da aggiungere</span></p>${piattiN}${nuovi.map(k => righeK[k] + macroNuovoHTML(c.items[k]) + presetHTML(k)).join("")}</div>` : "";
   const ingrLive = `<div class="lib-righe">${daAggiungere}${c.bozza ? righeBozza : righe}</div>
       ${avvPre.length ? `<div class="lib-legenda-avv" role="note">${avvPre.map(it => `<p><span aria-hidden="true">⚠</span> <b>${esc(it.nome)}</b>: ${fmtG(grassiAlimento(it.nome, it.qta))} g di grassi. Prima di allenarti meglio senza grassi: rallentano la digestione.</p>`).join("")}</div>` : ""}`;
   // inserendo un alimento nuovo si vede solo quello: niente idee né consigli; salvato o annullato, si torna al pasto
@@ -1505,14 +1513,14 @@ function liberoHTML() {
       ${sopraGiornoHTML(c.data, c.bozza ? m.kcal : 0)}
       ${ingrLive}
       <div class="lib-risultato">
-        <div class="r-macro">${c.bozza || schede.length > 1 ? macroHaObiettivoHTML(mPasto, T, true) : ""}${post && m && avvisoPost(c, m) ? `<span class="avv-post" aria-label="Dopo l'allenamento servono proteine e carboidrati">⚠ ${avvisoPost(c, m)}</span>` : ""}</div>
+        <div class="r-macro">${!c.bozza && schede.length > 1 && (bloccato || (!daAggiungere && !pastoModificato(c))) ? macroHaObiettivoHTML(mPasto, T, true) : ""}${post && m && avvisoPost(c, m) ? `<span class="avv-post" aria-label="Dopo l'allenamento servono proteine e carboidrati">⚠ ${avvisoPost(c, m)}</span>` : ""}</div>
       </div>
       ${pastoPassatoC(c) ? "" : furboBlocco}
       ${bloccato ? "" : altreIdeeHTML(c)}
       ${bloccato || typeof solitiHTML !== "function" ? "" : solitiHTML(c)}
     ` : `${typeof solitiHTML === "function" ? solitiHTML(c) : ""}${c.idee()}`}
     ${c.bozza || bloccato || !funzioneAttiva("ricette") ? "" : `<button class="btn-link link-ricette" data-azione="ricette-da-pasto">📖 Ricette ›</button>`}
-    ${c.bozza ? `<div class="barra-salva"><button class="btn block lib-conferma" data-lib="conferma-bozza">✓ Salva pasto</button></div>` : !bloccato && daAggiungere ? `<div class="barra-salva due"><button class="btn-sec danger" data-lib="annulla-nuovi">Annulla</button><button class="btn lib-conferma" data-lib="aggiungi-nuovi">✓ Aggiungi</button></div>` : !bloccato && pastoModificato(c) ? `<div class="barra-salva due"><button class="btn-sec danger" data-lib="annulla-modifiche">Annulla</button><button class="btn lib-conferma" data-lib="salva-modifiche">✓ Salva</button></div>` : ""}
+    ${c.bozza ? `<div class="barra-salva">${totBarraHTML(mPasto, T)}<button class="btn block lib-conferma" data-lib="conferma-bozza">✓ Salva pasto</button></div>` : !bloccato && daAggiungere ? `<div class="barra-salva due">${totBarraHTML(mBarra, T)}<button class="btn-sec danger" data-lib="annulla-nuovi">Annulla</button><button class="btn lib-conferma" data-lib="aggiungi-nuovi">✓ Aggiungi</button></div>` : !bloccato && pastoModificato(c) ? `<div class="barra-salva due">${totBarraHTML(mPasto, T)}<button class="btn-sec danger" data-lib="annulla-modifiche">Annulla</button><button class="btn lib-conferma" data-lib="salva-modifiche">✓ Salva</button></div>` : ""}
   `;
 }
 // Nome automatico con le parole che hai scritto (es. "Pollo, zucca, riso")
@@ -2073,6 +2081,8 @@ document.addEventListener("DOMContentLoaded", () => {
       if (prima && typeof mostraToast === "function") mostraToast("Cambiato", "Annulla", () => { if (liberoCtx !== cc) return; cc.items = prima; ricalcolaLibero(); rirenderLibero(); });
       return;
     }
+    const piuA = e.target.closest("[data-autoc-piu-ali]");   // «Mostra di più» sotto gli alimenti trovati: altri 3
+    if (piuA && liberoCtx) { liberoCtx.aliPiu = (liberoCtx.aliPiu || 3) + 3; const inp = document.getElementById("lib-input"); if (inp) mostraAutocompleta(inp.value); return; }
     const piu = e.target.closest("[data-autoc-piu]");   // «Mostra di più» sotto le ricette trovate: altre 3
     if (piu && liberoCtx) {
       liberoCtx.ricPiu = (liberoCtx.ricPiu || 3) + 3;

@@ -1914,6 +1914,11 @@ button.ant-fit.on { border-style: solid; background: rgba(var(--lilla-rgb),.20);
 .barra-salva.due { display: flex; gap: 10px; }
 .barra-salva.due > * { flex: 1 1 0; margin: 0; }
 .barra-salva.due .btn-sec { min-height: 50px; text-align: center; }
+.barra-salva.due { flex-wrap: wrap; }
+/* il totale del pasto sopra i pulsanti della barra: sempre visibile */
+.barra-salva .barra-tot { flex: 0 0 100%; justify-content: center; margin: 0 0 10px; }
+.barra-tot b { color: var(--lilla); }
+.barra-tot em { font-style: normal; color: var(--muted); font-size: .9em; }
 
 /* «Già mangiato» come elenco leggero: niente riquadro per ogni piatto (così non sembra la card del pasto in «Oggi»),
    righe separate da una linea sottile e freccia piccola senza cerchio */
@@ -2564,3 +2569,9 @@ body.tastiera #modal-content .wiz-fondo-mini { display: flex; align-items: cente
 .lib-sost-scheda { display: flex; flex-direction: column; gap: 6px; margin: 2px 0 10px; }
 .lib-sost-scheda .sost-nota { margin: 0 0 2px; font-size: 12.5px; color: var(--muted); }
 .lib-sost-scheda .autoc-voce { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+/* «Da aggiungere»: kcal e P C G sotto ogni alimento, prima di aggiungerlo */
+.lib-macro-nuovo { margin: 6px 0 18px; padding-left: 4px; }
+.lib-macro-nuovo .rr-macro { font-size: 12.5px; color: var(--muted); margin-top: 0; }
+.lib-macro-nuovo .rr-macro b { color: var(--lilla); font-size: 14px; }
+.lib-crudo + .lib-macro-nuovo { margin-top: 2px; }
+.pm-nuovo-piatto .lib-macro-nuovo { margin: 0 0 12px; padding-left: 0; }
