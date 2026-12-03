@@ -2575,3 +2575,9 @@ body.tastiera #modal-content .wiz-fondo-mini { display: flex; align-items: cente
 .lib-macro-nuovo .rr-macro b { color: var(--lilla); font-size: 14px; }
 .lib-crudo + .lib-macro-nuovo { margin-top: 2px; }
 .pm-nuovo-piatto .lib-macro-nuovo { margin: 0 0 12px; padding-left: 0; }
+/* elenco di ricerca e sostituti: sotto il nome kcal (lilla) e P C G della porzione, come in «Da aggiungere» */
+.autoc-macro { display: block; margin-top: 4px; }
+.autoc-macro .rr-macro { font-size: 12.5px; color: var(--muted); margin-top: 0; }
+.autoc-macro .rr-macro b { color: var(--lilla); font-size: 14px; }
+/* Ricerca nel pasto: alimenti e ricette nello stesso elenco; la ricetta ha l'etichetta «Ricetta» */
+.autoc-tag-ric { display: inline-block; margin-left: 8px; padding: 1px 8px; border-radius: 999px; background: var(--lilla-bg); color: var(--lilla); font-size: 11.5px; font-weight: 700; vertical-align: 2px; white-space: nowrap; }

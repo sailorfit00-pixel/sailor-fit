@@ -841,6 +841,9 @@ try {
   });
 } catch (e) {}
 try { Object.entries(JSON.parse(localStorage.getItem("mp_alimenti_pz")) || {}).forEach(([n, g]) => { if (ALIMENTI[n] && g > 0) PESO_PZ[n] = g; }); } catch (e) {}   // alimenti tuoi con la tabella "per pezzo"
+// Alimenti tolti dall'app (03/12: yogurt greco intero): non si trovano più nella ricerca, nella dettatura né tra le proposte,
+// ma restano «nascosti» così i giorni passati in cui erano segnati mantengono le loro calorie
+["Yogurt greco intero"].forEach(n => { if (ALIMENTI[n]) Object.defineProperty(ALIMENTI, n, { value: ALIMENTI[n], enumerable: false, writable: true, configurable: true }); });
 window.ALIMENTI = ALIMENTI;
 window.PESO_PZ = PESO_PZ;
 window.pesoCucchiaio = pesoCucchiaio;

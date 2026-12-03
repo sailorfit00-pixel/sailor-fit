@@ -54,21 +54,21 @@ function distanzaTesto(a, b) {
 // due parole "uguali a meno di un errore di battitura" (1 lettera, 2 per le parole lunghe)
 const paroleVicine = (a, b) => { a = norm(a); b = norm(b); return a.length >= 4 && b.length >= 3 && Math.abs(a.length - b.length) <= 2 && distanzaTesto(a, b) <= (Math.max(a.length, b.length) >= 7 ? 2 : 1); };
 // Quante volte hai mangiato ogni alimento negli ultimi 60 giorni e l'ultima quantità: la ricerca mette prima ciò che usi di più, e la quantità proposta parte da quella di solito
-let _usoCache = { raw: null, freq: {}, ultima: {} };
+let _usoCache = { raw: null, freq: {}, ultima: {}, ricette: {} };
 function usoAlimenti() {
   let raw = null; try { raw = localStorage.getItem("mp_diario"); } catch (e) {}
   if (raw === _usoCache.raw) return _usoCache;
-  const freq = {}, ultima = {};
+  const freq = {}, ultima = {}, ric = {};   // ric: quante volte hai segnato ogni ricetta (per metterla in cima nella ricerca)
   try {
     const d = JSON.parse(raw) || {}, da = new Date(Date.now() - 60 * 864e5).toISOString().slice(0, 10);
-    Object.keys(d).filter(k => k >= da).sort().forEach(k => (d[k].pasti || []).forEach(p => (p.ingredienti || []).forEach(i => {
+    Object.keys(d).filter(k => k >= da).sort().forEach(k => (d[k].pasti || []).forEach(p => (p.ricetta && (ric[p.ricetta] = (ric[p.ricetta] || 0) + 1), p.ingredienti || []).forEach(i => {
       if (!i.nome) return;
       freq[i.nome] = (freq[i.nome] || 0) + 1;
       const g = typeof grammiIng === "function" ? grammiIng(i) : i.qta;
       if (g > 0 && (i.unita || "g") === "g") ultima[i.nome] = g;   // l'ultima volta (i giorni sono in ordine)
     })));
   } catch (e) {}
-  _usoCache = { raw, freq, ultima };
+  _usoCache = { raw, freq, ultima, ricette: ric };
   return _usoCache;
 }
 function cercaAlimenti(q) {
@@ -229,6 +229,8 @@ function macroDa(items) {
 }
 // Macro di g grammi di un alimento, contati come calcolaMacro (kcal = 4P + 4C + 9G, più l'alcol) ma senza arrotondare:
 // così i "+114 kcal" promessi da un consiglio sono quelli che il diario registra davvero (le kcal di etichetta a volte differiscono)
+// riga sotto il nome di un alimento negli elenchi (ricerca, sostituti): kcal in lilla e P C G di g grammi
+function macroVoceHTML(nome, g) { const m = macroAlimento(nome, g); return `<span class="autoc-macro">${macroStileHTML(m)}</span>`; }
 function macroAlimento(nome, g) {
   const a = (window.ALIMENTI || {})[nome]; if (!a) return { kcal: 0, proteine: 0, carboidrati: 0, grassi: 0 };
   const q = g / 100, p = a[1] * q, c = a[2] * q, gr = a[3] * q, manca = a[0] - (4 * a[1] + 4 * a[2] + 9 * a[3]);
@@ -321,10 +323,13 @@ function cercaRicetteTesto(q, n = 5) {
     .map(x => Object.assign(x, { mia: !!x.r.custom, inizia: norm(x.r.nome).startsWith(nq) }))
     .sort((a, b) => (a.no - b.no) || (b.mia - a.mia) || (b.inizia - a.inizia) || (b.q - a.q) || (a.k - b.k)).slice(0, n);   // prima le tue ricette, poi quelle che iniziano con la parola scritta; quelle con ingredienti che hai escluso in fondo
 }
-function ricetteTestoHTML(q, attr) {
-  // senza ricettario: tra i suggerimenti solo le ricette che hai creato tu
+// le ricette che corrispondono a ciò che hai scritto (senza ricettario: solo quelle che hai creato tu)
+function ricetteTrovate(q) {
   const mie = funzioneAttiva("ricette") ? null : new Set(leggiCustom().map(r => r.nome));
-  const tutte = cercaRicetteTesto(q, 40).filter(x => !mie || mie.has(x.r.nome));
+  return cercaRicetteTesto(q, 40).filter(x => !mie || mie.has(x.r.nome));
+}
+function ricetteTestoHTML(q, attr) {
+  const tutte = ricetteTrovate(q);
   if (!tutte.length) return "";
   // al massimo 3 alla volta (l'elenco non diventa lunghissimo); «Mostra di più» ne aggiunge altre 3
   const c = liberoCtx, nq = norm(q);
@@ -365,17 +370,25 @@ function mostraAutocompleta(testo) {
   // prima quelli adatti a te (gli esclusi in fondo, con l'avviso), poi quelli che iniziano per quello che hai scritto
   const escl = (n) => typeof motivoEscluso === "function" && !!motivoEscluso(n);   // tofu & co. non proposti ma cercabili: non vanno in fondo
   trovati.sort((a, b) => (escl(a) - escl(b)) || (norm(b).startsWith(nq) - norm(a).startsWith(nq)));
-  const ricetteHTML = String(testo || "").includes(",") ? "" : ricetteTestoHTML(q, "data-autoc-ricetta");
+  const ric = String(testo || "").includes(",") ? [] : ricetteTrovate(q).slice(0, 20);   // con la virgola stai scrivendo più alimenti: niente ricette
   const conQta = !(ultima.match(AUTOC_LEAD) || [""])[0].trim();   // hai già scritto una quantità ("200 pol…")? allora niente dose suggerita
-  const dose = (n) => { if (!conQta) return ""; const g = porzioneSolita(n), a = window.ALIMENTI[n]; return g > 0 && a ? `<em class="autoc-dose">${etichettaDose(n, g)} · ${Math.round(a[0] * g / 100)} kcal</em>` : ""; };
-  const voce = (n) => `<button class="autoc-voce" data-autoc="${esc(n)}"><span class="autoc-nome">${esc(n)}${avvisoEsclusoHTML(n)}${giaNelPastoHTML(liberoCtx, n)}</span>${dose(n)}</button>`;
-  // sopra gli alimenti (anche quelli già pronti: pizza, frittata, tiramisù…, che si segnano come un alimento), sotto le ricette.
-  // Come per le ricette: al massimo 3 alla volta, nell'ordine di quanto somigliano a ciò che hai scritto; «Mostra di più» ne aggiunge altri 3
-  const tutti = trovati.slice(0, 20), c = liberoCtx;
+  // la porzione solita a destra; sotto il nome kcal (lilla) e P C G di quella porzione, come in «Da aggiungere»
+  const gSolita = (n) => { if (!conQta) return 0; const g = porzioneSolita(n); return g > 0 && window.ALIMENTI[n] ? g : 0; };
+  const dose = (n) => { const g = gSolita(n); return g ? `<em class="autoc-dose">${etichettaDose(n, g)}</em>` : ""; };
+  const voce = (n) => `<button class="autoc-voce" data-autoc="${esc(n)}"><span class="autoc-nome">${esc(n)}${avvisoEsclusoHTML(n)}${giaNelPastoHTML(liberoCtx, n)}${gSolita(n) ? macroVoceHTML(n, gSolita(n)) : ""}</span>${dose(n)}</button>`;
+  // una ricetta ha la stessa forma di un alimento, con l'etichetta «Ricetta»: kcal e P C G della porzione che si aggiunge (a destra quanta)
+  const voceRic = ({ r, ps, no }) => `<button class="autoc-voce" data-autoc-ricetta="${esc(r.nome)}"><span class="autoc-nome">${esc(r.nome)}<span class="autoc-tag-ric">Ricetta</span>${no ? avvisoEsclusoHTML(((r._orig || r).ingredienti || []).map(i => i.nome).find(alimentoEscluso)) : ""}<span class="autoc-macro">${macroStileHTML(ps.tot)}</span></span><em class="autoc-dose">${esc(r._orig ? String(etichettaPezzi(r._orig, ps.k)).replace(/\bporzion[ei]\b/, "porz.") : "1 porz.")}</em></button>`;
+  // un solo elenco, alimenti e ricette insieme: prima ciò che usi di più, poi quello che somiglia di più a ciò che hai scritto
+  // (a pari passo un alimento e una ricetta, alternati); quelli con cibi che hai escluso in fondo
+  const uso = usoAlimenti();
+  const tutti = trovati.slice(0, 20).map((n, i) => ({ a: n, uso: uso.freq[n] || 0, esatto: norm(n) === nq, escl: escl(n), pos: i }))
+    .concat(ric.map((x, i) => ({ x, uso: uso.ricette[x.r.nome] || 0, esatto: norm(x.r.nome) === nq, escl: !!x.no, pos: i + .5 })))
+    .sort((a, b) => (a.escl - b.escl) || (b.esatto - a.esatto) || (b.uso - a.uso) || (a.pos - b.pos));
+  // al massimo 3 alla volta; «Mostra di più» ne aggiunge altri 3
+  const c = liberoCtx;
   if (c.aliQ !== nq) { c.aliQ = nq; c.aliPiu = 3; }
   const mostrati = tutti.slice(0, c.aliPiu || 3), altri = tutti.length - mostrati.length;
-  const alimenti = mostrati.map(voce).join("") + (altri > 0 ? `<button class="btn-link autoc-piu" data-autoc-piu-ali>Mostra di più (${altri})</button>` : "");
-  box.innerHTML = (alimenti && ricetteHTML ? `<div class="autoc-titolo">🥕 Alimenti</div>` : "") + alimenti + ricetteHTML;
+  box.innerHTML = mostrati.map(v => v.a ? voce(v.a) : voceRic(v.x)).join("") + (altri > 0 ? `<button class="btn-link autoc-piu" data-autoc-piu-ali>Mostra di più (${altri})</button>` : "");
 }
 // -------- Cambiare un ingrediente: tocchi il nome e scrivi il nuovo --------
 // Il nome di un ingrediente è un testo (si legge per intero, anche su due righe); toccandolo diventa un campo dove scrivere il nuovo
@@ -430,7 +443,7 @@ function mostraSostituzioniScheda(inp) {
   if (!box) { box = document.createElement("div"); box.id = "lib-sost"; box.className = "lib-sost-scheda"; dett.prepend(box); }
   const kcal = Math.round(macroAlimento(it.nome, it.qta).kcal);
   box.innerHTML = `<p class="sost-nota">Al posto di ${esc(it.nome.toLowerCase())} (${kcal} kcal):</p>` + (lista.length
-    ? lista.map(x => `<button class="autoc-voce" data-sost-scegli="${k}" data-nome="${esc(x.nome)}" data-g="${x.g}"><span class="autoc-nome">${esc(x.nome)}${avvisoEsclusoHTML(x.nome)}</span><em class="autoc-dose">${esc(etichettaDose(x.nome, x.g))} · ${Math.round(macroAlimento(x.nome, x.g).kcal)} kcal</em></button>`).join("")
+    ? lista.map(x => `<button class="autoc-voce" data-sost-scegli="${k}" data-nome="${esc(x.nome)}" data-g="${x.g}"><span class="autoc-nome">${esc(x.nome)}${avvisoEsclusoHTML(x.nome)}${macroVoceHTML(x.nome, x.g)}</span><em class="autoc-dose">${esc(etichettaDose(x.nome, x.g))}</em></button>`).join("")
       + (!q || norm(q) === norm(it.nome) ? `<button class="autoc-voce sost-altri" data-sost-altri="${k}" aria-label="Altri sostituti">↻ altri</button>` : "")
     : `<p class="hint">${q && norm(q) !== norm(it.nome) ? "Nessun alimento trovato" : "Scrivi con cosa sostituirlo"}</p>`);
 }
@@ -571,7 +584,7 @@ function ancoraLibero(sheet) {
 // -------- Consiglio furbo mentre componi il pasto: cosa cambiare, in base a come sta andando la giornata --------
 // Oltre agli scambi "più leggeri" delle ricette, qui ci sono anche quelli che spostano i macro: più proteine, meno grassi, meno carboidrati.
 const SCAMBI_FURBI = {
-  "Yogurt bianco intero": ["Yogurt greco 0%"], "Yogurt greco intero": ["Yogurt greco 0%"], "Yogurt greco 0%": ["Kefir bianco"],
+  "Yogurt bianco intero": ["Yogurt greco 0%"], "Yogurt greco 0%": ["Kefir bianco"],
   "Ricotta": ["Fiocchi di latte", "Quark magro"], "Mascarpone": ["Ricotta", "Quark magro"], "Panna fresca": ["Yogurt greco 0%"],
   "Formaggio spalmabile (tipo Philadelphia)": ["Formaggio spalmabile light", "Fiocchi di latte"], "Formaggio spalmabile light": ["Fiocchi di latte", "Quark magro"],
   "Mozzarella": ["Mozzarella light", "Fiocchi di latte"], "Stracchino": ["Fiocchi di latte", "Formaggio spalmabile light"], "Provolone": ["Mozzarella light"], "Gorgonzola": ["Fiocchi di latte"],
@@ -589,7 +602,7 @@ const SCAMBI_FURBI = {
 };
 // Famiglie di fonti proteiche: se nel pasto ce n'è già una, non ha senso proporne un'altra "uguale" (yogurt greco + skyr, pollo + tacchino…)
 const FAMIGLIE_PROT = [
-  ["lattiero", ["Skyr", "Yogurt greco 0%", "Yogurt greco intero", "Yogurt bianco intero", "Yogurt di soia", "Fiocchi di latte", "Quark magro", "Ricotta", "Formaggio spalmabile light", "Formaggio spalmabile (tipo Philadelphia)", "Kefir bianco"]],
+  ["lattiero", ["Skyr", "Yogurt greco 0%", "Yogurt bianco intero", "Yogurt di soia", "Fiocchi di latte", "Quark magro", "Ricotta", "Formaggio spalmabile light", "Formaggio spalmabile (tipo Philadelphia)", "Kefir bianco"]],
   ["pollame", ["Petto di pollo", "Coscia di pollo", "Fesa di tacchino", "Fesa di tacchino macinata"]],
   ["pesce", ["Merluzzo", "Nasello", "Branzino", "Orata", "Salmone", "Salmone selvaggio", "Salmone fresco", "Salmone affumicato", "Sgombro", "Trota", "Platessa", "Pesce spada", "Tonno fresco", "Tonno in scatola al naturale", "Tonno sott'olio sgocciolato", "Gamberi", "Calamari", "Polpo", "Seppie", "Cozze", "Vongole", "Sardine", "Alici", "Surimi"]],
   ["uova", ["Uova", "Albume", "Tuorlo", "Uova al tegamino"]],
@@ -624,12 +637,12 @@ function ingredientiRegistrati(c) {
 const POOL_SOSTITUZIONE = [
   ["Riso basmati cotto", "Riso integrale cotto", "Quinoa cotta", "Couscous cotto", "Patate lesse", "Patata dolce", "Pasta cotta", "Riso bianco cotto", "Noodles di riso cotti"],
   ["Petto di pollo", "Fesa di tacchino", "Merluzzo", "Nasello", "Branzino", "Orata", "Gamberi", "Platessa", "Tofu"],
-  ["Yogurt greco 0%", "Yogurt greco intero", "Yogurt bianco intero", "Fiocchi di latte", "Quark magro", "Ricotta", "Formaggio spalmabile light"],
+  ["Yogurt greco 0%", "Yogurt bianco intero", "Fiocchi di latte", "Quark magro", "Ricotta", "Formaggio spalmabile light"],
   ["Pane integrale", "Pane bianco", "Pane di segale", "Pancarrè", "Gallette di riso", "Gallette di mais", "Gallette di quinoa", "Gallette di grano saraceno", "Fette biscottate integrali", "Crackers integrali"],
   ["Latte intero", "Latte parzialmente scremato", "Latte scremato", "Bevanda di soia", "Bevanda di avena", "Bevanda di mandorla"],
 ];
 const VERDURE_CONSIGLI = ["Zucchine", "Spinaci", "Broccoli", "Insalata", "Pomodoro", "Carote", "Finocchi", "Cetriolo", "Rucola", "Asparagi", "Fagiolini"];
-const GRAMMI_MAX_FONTI = { "Proteine in polvere": 30, "Proteine vegetali in polvere": 30, "Albume": 200, "Yogurt greco 0%": 250, "Yogurt greco intero": 200, "Fiocchi di latte": 200, "Quark magro": 250, "Ricotta": 150, "Petto di pollo": 220, "Fesa di tacchino": 200, "Merluzzo": 250, "Nasello": 250, "Branzino": 200, "Orata": 200, "Tofu": 200, "Ceci cotti": 200, "Lenticchie cotte": 200, "Uova": 220, "Salmone fresco": 180, "Bresaola": 90, "Skyr": 250, "Yogurt di soia": 250 };
+const GRAMMI_MAX_FONTI = { "Proteine in polvere": 30, "Proteine vegetali in polvere": 30, "Albume": 200, "Yogurt greco 0%": 250, "Fiocchi di latte": 200, "Quark magro": 250, "Ricotta": 150, "Petto di pollo": 220, "Fesa di tacchino": 200, "Merluzzo": 250, "Nasello": 250, "Branzino": 200, "Orata": 200, "Tofu": 200, "Ceci cotti": 200, "Lenticchie cotte": 200, "Uova": 220, "Salmone fresco": 180, "Bresaola": 90, "Skyr": 250, "Yogurt di soia": 250 };
 // porzione massima sensata di un alimento: quella scritta sopra, altrimenti dal tipo di alimento (pasta o riso crudi ~130 g, olio 25 g…), mai oltre «resto»
 const tettoFonte = (nome, resto) => GRAMMI_MAX_FONTI[nome] || (() => { try { return (window.ALIMENTI || {})[nome] ? Math.min(resto, Math.max(profiloBase(nome).hi, 25)) : resto; } catch (e) { return resto; } })();
 const FONTI_PROTEINE = {
