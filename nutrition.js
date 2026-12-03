@@ -566,7 +566,7 @@ const ALIMENTI_NUOVI = {
   "Maionese": [680, 1, 1, 75, 0.6, 0, 0, 1.5],
   "Ketchup": [100, 1, 25, 0.1, 22, 16, 0.3, 2.7],
 };
-Object.entries(ALIMENTI_NUOVI).forEach(([n, v]) => { if (!ALIMENTI[n]) { ALIMENTI[n] = v.slice(0, 4); NUTRIENTI_EXTRA[n] = v.slice(4, 8); } });
+Object.entries(ALIMENTI_NUOVI).forEach(([n, v]) => { if (!ALIMENTI[n]) { ALIMENTI[n] = v.slice(0, 4); if (v.length >= 8) NUTRIENTI_EXTRA[n] = v.slice(4, 8); } });
 // il vecchio "Cappuccino" (senza tipo di latte) resta valido per i pasti già registrati ma non compare più nelle ricerche
 ["Cappuccino"].forEach(n => { if (ALIMENTI[n]) { [ALIMENTI, NUTRIENTI_EXTRA].forEach(o => { const v = o[n]; if (v) { delete o[n]; Object.defineProperty(o, n, { value: v, enumerable: false, writable: true, configurable: true }); } }); } });
 Object.assign(ALIMENTI, { "Pavesini": [390, 8.5, 77, 5.5], "Lotus Biscoff": [484, 4.8, 72, 19], "Fogli di riso": [335, 1, 80, 0.3], "Amido di mais": [355, 0.3, 86, 0.1], "Lenticchie rosse secche": [358, 25, 60, 2], "Burrata": [260, 14, 1, 22], "Formaggio fuso light": [195, 15, 4, 13], "Olio di cocco": [892, 0, 0, 99], "Concentrato di pomodoro": [82, 4.3, 19, 0.5], "Farina di ceci": [387, 22, 58, 6.7], "Acqua": [0, 0, 0, 0], "Spezie": [250, 10, 50, 8], "Paprika": [282, 14, 54, 13], "Aglio": [149, 6.4, 33, 0.5], "Purea di mela": [42, 0.2, 10, 0.1], "Yogurt di soia": [50, 4, 2.5, 2.5] });
@@ -718,7 +718,7 @@ const ALIMENTI_ELABORATI = {
   "Crema di pistacchio": [560, 6, 50, 36, 45, 40, 2, 0.1],
   "Acqua di cocco": [19, 0.7, 3.7, 0.2, 2.6, 0, 1.1, 0.1],
 };
-Object.entries(ALIMENTI_ELABORATI).forEach(([n, v]) => { if (!ALIMENTI[n]) { ALIMENTI[n] = v.slice(0, 4); NUTRIENTI_EXTRA[n] = v.slice(4, 8); } });
+Object.entries(ALIMENTI_ELABORATI).forEach(([n, v]) => { if (!ALIMENTI[n]) { ALIMENTI[n] = v.slice(0, 4); if (v.length >= 8) NUTRIENTI_EXTRA[n] = v.slice(4, 8); } });
 // "Kefir" e "Kefir magro" restano per i dati salvati in passato, ma non compaiono più nelle ricerche: ora c'è "Kefir bianco" (0% grassi)
 ["Kefir", "Kefir magro", "Proteine vegetali in polvere (pisello)"].forEach(n => { if (ALIMENTI[n]) { [ALIMENTI, NUTRIENTI_EXTRA].forEach(o => { const v = o[n]; if (v) { delete o[n]; Object.defineProperty(o, n, { value: v, enumerable: false, writable: true, configurable: true }); } }); } });
 // peso di un pezzo (base per contarli a "pz"; per gli altri si parte dai grammi)
@@ -765,38 +765,39 @@ const ALIMENTI_SPEZIE = {
   "Limonata": [40, 0, 10, 0, 10, 10, 0, 0], "Plumcake": [390, 5, 55, 17, 28, 25, 1.5, 0.5], "Wafer": [480, 6, 70, 20, 40, 38, 1.5, 0.3], "Merendina al cacao": [400, 6, 55, 17, 33, 30, 2, 0.4],
   "Pasta all'amatriciana": [165, 6, 23, 5, 3, 0, 2, 0.8], "Creatina": [0, 0, 0, 0, 0, 0, 0, 0], "Omega 3 (capsule)": [900, 0, 0, 100, 0, 0, 0, 0],
 };
-Object.entries(ALIMENTI_SPEZIE).forEach(([n, v]) => { if (!ALIMENTI[n]) { ALIMENTI[n] = v.slice(0, 4); NUTRIENTI_EXTRA[n] = v.slice(4, 8); } });
+Object.entries(ALIMENTI_SPEZIE).forEach(([n, v]) => { if (!ALIMENTI[n]) { ALIMENTI[n] = v.slice(0, 4); if (v.length >= 8) NUTRIENTI_EXTRA[n] = v.slice(4, 8); } });
 // Colazione all'americana e altri alimenti che mancavano: [kcal, proteine, carboidrati, grassi] per 100 g (pronti da mangiare)
+// kcal, P, C, G, poi zuccheri, zuccheri aggiunti, fibre, sale (per 100 g)
 const ALIMENTI_COLAZIONE_USA = {
-  "Bacon croccante": [541, 37, 1.4, 42],
-  "Bacon di tacchino": [382, 29, 2.2, 28],
-  "Uova strapazzate": [148, 10, 1.6, 11],
-  "Hash brown (frittelle di patate)": [265, 2.5, 32, 14],
-  "Bagel": [270, 10, 53, 1.5],
-  "English muffin": [235, 8, 45, 2],
-  "Pane in cassetta (toast)": [265, 9, 49, 3.2],
-  "Pane tostato": [293, 10, 54, 3.5],
-  "French toast": [229, 8, 25, 10.7],
-  "Corn flakes": [357, 7.5, 84, 0.9],
-  "Cereali al cioccolato": [385, 7, 78, 5],
-  "Fagioli in salsa (baked beans)": [94, 4.7, 17, 0.4],
-  "Cheddar": [403, 25, 1.3, 33],
-  "Formaggio a fette (sottiletta)": [290, 17, 6, 21],
-  "Brie": [334, 21, 0.5, 28],
-  "Gouda": [356, 25, 2.2, 27],
-  "Acciughe sott'olio": [210, 29, 0, 10],
-  "Uova di quaglia": [158, 13, 0.4, 11],
-  "Latte di mandorla": [24, 0.9, 3, 1.1],
-  "Succo di mela": [46, 0.1, 11.3, 0.1],
-  "Mandarini": [53, 0.8, 13, 0.3],
-  "Croissant": [406, 8.2, 46, 21],
-  "Donut": [412, 4.9, 51, 22],
-  "Cookie con gocce di cioccolato": [488, 5.5, 64, 24],
-  "Marshmallow": [318, 1.8, 81, 0.2],
-  "Sciroppo di caramello": [330, 0, 81, 0],
-  "Whey protein (proteine del siero)": [380, 80, 7, 5],
+  "Bacon croccante": [541, 37, 1.4, 42, 0, 0, 0, 4.5],
+  "Bacon di tacchino": [382, 29, 2.2, 28, 2, 1, 0, 5.4],
+  "Uova strapazzate": [148, 10, 1.6, 11, 1.4, 0, 0, 0.8],
+  "Hash brown (frittelle di patate)": [265, 2.5, 32, 14, 0.5, 0, 3, 1],
+  "Bagel": [270, 10, 53, 1.5, 6, 5, 2.3, 1.1],
+  "English muffin": [235, 8, 45, 2, 3.5, 2.5, 2.5, 1],
+  "Pane in cassetta (toast)": [265, 9, 49, 3.2, 5, 4, 2.5, 1.2],
+  "Pane tostato": [293, 10, 54, 3.5, 5, 3, 3, 1.3],
+  "French toast": [229, 8, 25, 10.7, 9, 6, 1.2, 1.2],
+  "Corn flakes": [357, 7.5, 84, 0.9, 9, 8, 3, 1.7],
+  "Cereali al cioccolato": [385, 7, 78, 5, 33, 30, 4, 0.8],
+  "Fagioli in salsa (baked beans)": [94, 4.7, 17, 0.4, 8, 5, 4.1, 1.1],
+  "Cheddar": [403, 25, 1.3, 33, 0.5, 0, 0, 1.7],
+  "Formaggio a fette (sottiletta)": [290, 17, 6, 21, 5, 0, 0, 3.3],
+  "Brie": [334, 21, 0.5, 28, 0.5, 0, 0, 1.6],
+  "Gouda": [356, 25, 2.2, 27, 2.2, 0, 0, 2.1],
+  "Acciughe sott'olio": [210, 29, 0, 10, 0, 0, 0, 9],
+  "Uova di quaglia": [158, 13, 0.4, 11, 0.4, 0, 0, 0.35],
+  "Latte di mandorla": [24, 0.9, 3, 1.1, 2.6, 2.4, 0.4, 0.15],
+  "Succo di mela": [46, 0.1, 11.3, 0.1, 10, 0, 0.2, 0],
+  "Mandarini": [53, 0.8, 13, 0.3, 10.6, 0, 1.8, 0],
+  "Croissant": [406, 8.2, 46, 21, 11, 9, 2.6, 1],
+  "Donut": [412, 4.9, 51, 22, 23, 20, 1.5, 0.8],
+  "Cookie con gocce di cioccolato": [488, 5.5, 64, 24, 35, 33, 2.4, 0.8],
+  "Marshmallow": [318, 1.8, 81, 0.2, 58, 58, 0.1, 0.2],
+  "Sciroppo di caramello": [330, 0, 81, 0, 70, 70, 0, 0.5],
+  "Whey protein (proteine del siero)": [380, 80, 7, 5, 5, 2, 0, 0.5],
 };
-Object.entries(ALIMENTI_COLAZIONE_USA).forEach(([n, v]) => { if (!ALIMENTI[n]) { ALIMENTI[n] = v.slice(0, 4); NUTRIENTI_EXTRA[n] = v.slice(4, 8); } });
+Object.entries(ALIMENTI_COLAZIONE_USA).forEach(([n, v]) => { if (!ALIMENTI[n]) { ALIMENTI[n] = v.slice(0, 4); if (v.length >= 8) NUTRIENTI_EXTRA[n] = v.slice(4, 8); } });
 Object.assign(PESO_PZ, { "Bacon croccante": 8, "Bacon di tacchino": 8, "Hash brown (frittelle di patate)": 60, "Bagel": 100, "English muffin": 57, "Pane in cassetta (toast)": 28, "Pane tostato": 25, "French toast": 65, "Cheddar": 20, "Formaggio a fette (sottiletta)": 20, "Brie": 30, "Uova di quaglia": 10, "Mandarini": 80, "Croissant": 60, "Donut": 60, "Cookie con gocce di cioccolato": 30, "Marshmallow": 5, "Acciughe sott'olio": 4 });
 
 
@@ -815,7 +816,7 @@ const ALIMENTI_SENZA_GLUTINE = {
   "Pizza senza glutine": [240, 6, 35, 8, 3, 1, 2, 1.2],
   "Farina senza glutine": [350, 6, 80, 1, 1, 0, 3, 0.01],
 };
-Object.entries(ALIMENTI_SENZA_GLUTINE).forEach(([n, v]) => { if (!ALIMENTI[n]) { ALIMENTI[n] = v.slice(0, 4); NUTRIENTI_EXTRA[n] = v.slice(4, 8); } });
+Object.entries(ALIMENTI_SENZA_GLUTINE).forEach(([n, v]) => { if (!ALIMENTI[n]) { ALIMENTI[n] = v.slice(0, 4); if (v.length >= 8) NUTRIENTI_EXTRA[n] = v.slice(4, 8); } });
 Object.assign(PESO_PZ, { "Pane in cassetta senza glutine": 30, "Fette biscottate senza glutine": 9, "Biscotti senza glutine": 8, "Crackers senza glutine": 5 });
 
 // Versioni senza lattosio di latte, yogurt, skyr, mozzarella, ricotta, spalmabile e kefir: si trovano al supermercato e hanno gli stessi valori dei normali.

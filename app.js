@@ -581,9 +581,10 @@ const nomeConPezzi = (r) => r.porzionabile && r._orig ? nomeRicettaConPezzi(r, r
 function extraDa(ingredienti) {
   const r = { zuccheri: 0, aggiunti: 0, fibre: 0, sale: 0 };
   (ingredienti || []).forEach(i => {
-    const x = (window.NUTRIENTI_EXTRA || {})[i.nome]; if (!x) return;
-    const q = grammiIng(i) / 100;
-    r.zuccheri += x[0] * q; r.aggiunti += x[1] * q; r.fibre += x[2] * q; r.sale += x[3] * q;
+    const x = (window.NUTRIENTI_EXTRA || {})[i.nome]; if (!x || x.length < 4) return;   // alimento senza questi valori: non conta (prima rendeva «NaN» tutta la media del mese)
+    const q = grammiIng(i) / 100; if (!isFinite(q)) return;
+    const v = (k) => isFinite(+x[k]) ? +x[k] : 0;
+    r.zuccheri += v(0) * q; r.aggiunti += v(1) * q; r.fibre += v(2) * q; r.sale += v(3) * q;
   });
   return r;
 }
