@@ -1395,7 +1395,7 @@ function liberoHTML() {
   // ordine di lettura: prima le righe libere, poi ogni ricetta con la sua intestazione (nome · − porzioni + · cestino); gli indici k restano quelli di c.items
   const rango = (it) => it.grp == null ? -1 : it.grp;
   const ordine = c.items.map((_, k) => k).sort((a, b) => (rango(c.items[a]) - rango(c.items[b])) || (a - b));
-  // "Già mangiato" (o «Nel pasto» se il pasto è ancora da venire): schede tutte uguali (nome, P/C/G, kcal, freccia). Ricetta = una scheda; gli ingredienti scritti a mano = una scheda ciascuno in un unico riquadro.
+  // «Già mangiato» (sempre, anche per un pasto che deve ancora venire: lo preferisce lei): schede tutte uguali (nome, P/C/G, kcal, freccia). Ricetta = una scheda; gli ingredienti scritti a mano = una scheda ciascuno in un unico riquadro.
   // Toccando una scheda si apre e gli ingredienti si modificano lì (− quantità +, unità, cestino); lo swipe a sinistra su una scheda la toglie.
   const frecciaHTML = () => `<span class="pm-freccia"></span>`;   // la freccia gira da sola quando la scheda è aperta (CSS)
   // valori di una ricetta del pasto: k pezzi di una ricetta a porzioni intatta = k × 1 pezzo (come nell'elenco ricette), altrimenti dagli ingredienti
@@ -1470,7 +1470,7 @@ function liberoHTML() {
     ? x.ks.forEach(k => schede.push({ t: quando(k), k, html: voceHTML(k) }))
     : schede.push({ t: Math.min(...x.ks.map(quando)), k: Math.min(...x.ks), html: ricettaHTML(x.grp, x.html) }));
   schede.sort((p, q) => (q.t === p.t ? 0 : q.t > p.t ? 1 : -1) || (q.k - p.k));
-  const righe = !schede.length ? "" : `<div class="pm-sezione${bloccato ? " bloccato" : ""}"><p class="pm-tot"><span>${c.data && typeof pastoPassato === "function" && !pastoPassato(c.data, c.pasto) ? "Nel pasto" : "Già mangiato"}${bloccato ? ` <button class="pm-lucchetto" data-lib-sblocca aria-label="Pasto passato: tocca per sbloccare">🔒</button>` : LUCCHETTO_PASTI && pastoPassatoC(c) && c.items.length && !c.bozza && !c._creatoOra ? ` <button class="pm-lucchetto aperto" data-lib-riblocca aria-label="Pasto sbloccato: tocca per bloccarlo di nuovo">🔓</button>` : ""}</span><span class="pm-kcal"><b>${kcalTot} kcal</b>${T.kcal > 0 ? `<em> / ${Math.round(T.kcal)} kcal</em>` : ""}</span></p>${schede.map(x => x.html).join("")}</div>`;   // le kcal del pasto rispetto a quelle previste
+  const righe = !schede.length ? "" : `<div class="pm-sezione${bloccato ? " bloccato" : ""}"><p class="pm-tot"><span>Già mangiato${bloccato ? ` <button class="pm-lucchetto" data-lib-sblocca aria-label="Pasto passato: tocca per sbloccare">🔒</button>` : LUCCHETTO_PASTI && pastoPassatoC(c) && c.items.length && !c.bozza && !c._creatoOra ? ` <button class="pm-lucchetto aperto" data-lib-riblocca aria-label="Pasto sbloccato: tocca per bloccarlo di nuovo">🔓</button>` : ""}</span><span class="pm-kcal"><b>${kcalTot} kcal</b>${T.kcal > 0 ? `<em> / ${Math.round(T.kcal)} kcal</em>` : ""}</span></p>${schede.map(x => x.html).join("")}</div>`;   // le kcal del pasto rispetto a quelle previste
 
   const ignoto = (c.ignoto || c.ignotoNuovo) ? `<div class="lib-ignoto pagina${c.ignotoCodice ? " da-codice" : ""}">
       ${c.ignotoNuovo && !c.ignoto && !c.modificaAl ? `<p class="hint">Fotografa la tabella nutrizionale: i valori si compilano da soli. Controllali e salva.</p>` : c.ignotoNuovo && !c.ignoto ? "" : c.ignotoCodice ? `<p class="hint">Codice ${esc(c.ignotoCodice)} · controlla i valori e salva.</p>`
@@ -1513,7 +1513,7 @@ function liberoHTML() {
       ${sopraGiornoHTML(c.data, c.bozza ? m.kcal : 0)}
       ${ingrLive}
       <div class="lib-risultato">
-        <div class="r-macro">${!c.bozza && schede.length > 1 && (bloccato || (!daAggiungere && !pastoModificato(c))) ? macroHaObiettivoHTML(mPasto, T, true) : ""}${post && m && avvisoPost(c, m) ? `<span class="avv-post" aria-label="Dopo l'allenamento servono proteine e carboidrati">⚠ ${avvisoPost(c, m)}</span>` : ""}</div>
+        <div class="r-macro">${post && m && avvisoPost(c, m) ? `<span class="avv-post" aria-label="Dopo l'allenamento servono proteine e carboidrati">⚠ ${avvisoPost(c, m)}</span>` : ""}</div>
       </div>
       ${pastoPassatoC(c) ? "" : furboBlocco}
       ${bloccato ? "" : altreIdeeHTML(c)}

@@ -2570,7 +2570,7 @@ body.tastiera #modal-content .wiz-fondo-mini { display: flex; align-items: cente
 .lib-sost-scheda .sost-nota { margin: 0 0 2px; font-size: 12.5px; color: var(--muted); }
 .lib-sost-scheda .autoc-voce { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
 /* «Da aggiungere»: kcal e P C G sotto ogni alimento, prima di aggiungerlo */
-.lib-macro-nuovo { margin: 6px 0 18px; padding-left: 4px; }
+.lib-macro-nuovo { margin: 8px 0 18px; padding-left: 4px; }
 .lib-macro-nuovo .rr-macro { font-size: 12.5px; color: var(--muted); margin-top: 0; }
 .lib-macro-nuovo .rr-macro b { color: var(--lilla); font-size: 14px; }
 .lib-crudo + .lib-macro-nuovo { margin-top: 2px; }
