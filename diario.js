@@ -173,9 +173,27 @@ function quotaBase(data, p) {
 }
 const SPOSTA_PRE_COLAZIONE = 0.08;
 // Il pre-workout prende più carboidrati e pochi grassi: si digerisce meglio prima di allenarsi.
-// (quello che non prende passa agli altri pasti)
-const PESO_MACRO_PRE = { carboidrati: 1.3, grassi: 0.4 };
-const pesoMacro = (data, pasto, k) => preWorkout(data, pasto) ? (PESO_MACRO_PRE[k] || 1) : 1;
+// Grassi: al massimo il 25% delle kcal del pasto (in una giornata normale sono ~30%). Le linee guida (ACSM/AND/DC 2016) chiedono
+// un pasto «relativamente povero di grassi e fibre» senza dare grammi: il 25% è «meno del solito» in modo misurabile.
+// G ≤ 25% di (4P + 4C + 9G)  ⇔  G ≤ (4P + 4C) / 27. Quello che il pre-workout non prende passa agli altri pasti.
+const PESO_MACRO_PRE = { carboidrati: 1.3 };
+const QUOTA_KCAL_GRASSI_PRE = 0.25;
+// un alimento che da solo ha più del 25% delle kcal dai grassi (bevanda e yogurt di soia, frutta secca, olio…): nel pre-workout non si aggiunge né si fa crescere
+const grassoPerPre = (nome) => { const a = (window.ALIMENTI || {})[nome]; return !!a && a[3] * 9 > a[0] * QUOTA_KCAL_GRASSI_PRE; };
+const grassiMaxPre = (proteine, carboidrati) => (4 * proteine + 4 * carboidrati) * QUOTA_KCAL_GRASSI_PRE / (9 * (1 - QUOTA_KCAL_GRASSI_PRE));
+// peso dei grassi del pre-workout nella ripartizione: quanto serve perché la sua parte «da manuale» stia nel 25%
+function pesoGrassiPre(data, pasto) {
+  const T = targetData(data), tutti = momentiGiorno(data);
+  const q = Object.fromEntries(tutti.concat(pasto).map(p => [p, quotaBase(data, p) || 0]));
+  const parte = (k) => { const w = (p) => q[p] * (k === "grassi" ? 1 : pesoMacro(data, p, k)); return (T[k] || 0) * w(pasto) / (tutti.reduce((s, p) => s + w(p), 0) || 1); };
+  const G = parte("grassi");
+  return G > 0 ? Math.min(1, grassiMaxPre(parte("proteine"), parte("carboidrati")) / G) : 1;
+}
+const pesoMacro = (data, pasto, k) => {
+  if (!preWorkout(data, pasto)) return 1;
+  if (k === "grassi") return pesoGrassiPre(data, pasto);
+  return PESO_MACRO_PRE[k] || 1;
+};
 // Quanto spetta a «pasto» di ciò che manca (manca), insieme ai pasti che restano (restanti).
 // Ogni pasto ha la sua parte normale della giornata. Se prima hai mangiato meno del previsto, l'avanzo va soprattutto alla cena
 // (la sera è quando la fame si sente di più): così il pranzo non si «mangia» i carboidrati della cena.
@@ -184,7 +202,7 @@ let PESO_AVANZO_CENA = 3;
 function ripartisciMancante(data, pasto, restanti, manca) {
   const tutti = momentiGiorno(data), gruppo = [pasto, ...restanti], T = targetData(data), r = {};
   MACRO_K.forEach(k => {
-    const w = (p) => (quotaBase(data, p) || (p === pasto ? 0.2 : 0)) * pesoMacro(data, p, k);
+    const pesi = new Map(), w = (p) => { if (!pesi.has(p)) pesi.set(p, (quotaBase(data, p) || (p === pasto ? 0.2 : 0)) * pesoMacro(data, p, k)); return pesi.get(p); };   // calcolati una volta sola (il peso dei grassi del pre-workout costa)
     const sommaTutti = tutti.reduce((s, p) => s + w(p), 0) || 1, sommaGruppo = gruppo.reduce((s, p) => s + w(p), 0) || 1;
     const normale = (p) => (T[k] || 0) * w(p) / sommaTutti;   // la parte del pasto in una giornata «da manuale»
     const avanzo = manca[k] - gruppo.reduce((s, p) => s + normale(p), 0);
@@ -223,7 +241,8 @@ function targetPastoDiario(data, pasto, escludiIdx = null) {
     MACRO_K.forEach(k => { r[k] = Math.min(r[k], Math.round((normale[k] || 0) * TETTO_PASTI_SALTATI)); });
   }
   // le kcal seguono i macro del pasto (per il pre-workout cambiano un po')
-  if (pesoMacro(data, pasto, "grassi") !== 1) r.kcal = Math.min(Math.round(r.proteine * 4 + r.carboidrati * 4 + r.grassi * 9), Math.max(0, manca.kcal));   // mai più di ciò che resta davvero nella giornata
+  if (preWorkout(data, pasto)) r.grassi = Math.min(r.grassi, Math.round(grassiMaxPre(r.proteine, r.carboidrati)));   // il 25% vale anche sull'obiettivo finale (con ciò che resta della giornata)
+  if (preWorkout(data, pasto)) r.kcal = Math.min(Math.round(r.proteine * 4 + r.carboidrati * 4 + r.grassi * 9), Math.max(0, manca.kcal));   // mai più di ciò che resta davvero nella giornata
   return r;
 }
 
@@ -1343,7 +1362,7 @@ function piattoComposto(data, pasto, T, scarta = () => false, giro = 0, usi = ()
     let gp = 0, gc = 0, gf = 0;
     const PZc = window.PESO_PZ || {}, aPz = (n) => n && PZc[n] >= 60 && (!window.pzPredefinito || window.pzPredefinito(n));
     const mezzi = (n, g) => aPz(n) ? Math.max(0.5, Math.round(g / PZc[n] * 2) / 2) * PZc[n] : g;   // frutta a pezzi: 1 mela, ½ banana (niente 150 g di mela poi arrotondati)
-    const gv = t.V ? mezzi(t.V[0], t.V[1]) : 0;
+    let gv = t.V ? mezzi(t.V[0], t.V[1]) : 0;
     const altro = (i, esclusi) => (t.V ? per(t.V[0], gv, i) : 0) + [["P", gp], ["C", gc], ["F", gf]].filter(([k]) => k !== esclusi && t[k]).reduce((a, [k, g]) => a + per(t[k], g, i), 0);
     const maxP = (typeof GRAMMI_MAX_FONTI !== "undefined" ? GRAMMI_MAX_FONTI : {})[t.P] || 250;
     for (let k = 0; k < 25; k++) {
@@ -1360,6 +1379,11 @@ function piattoComposto(data, pasto, T, scarta = () => false, giro = 0, usi = ()
     const tot = () => righe().reduce((a, [n, g]) => ({ kcal: a.kcal + per(n, g, 0), proteine: a.proteine + per(n, g, 1), carboidrati: a.carboidrati + per(n, g, 2), grassi: a.grassi + per(n, g, 3) }), { kcal: 0, proteine: 0, carboidrati: 0, grassi: 0 });
     for (let k = 0; k < 20 && tot().kcal > T.kcal + 30 && gc >= 10; k++) gc -= 5;   // l'arrotondamento non deve far sforare
     for (let k = 0; k < 20 && tot().grassi > T.grassi + 0.5 && gf >= 5; k++) gf -= 5;
+    // pre-workout: anche la parte fissa (es. 250 ml di bevanda di soia, 4,5 g di grassi) cala a passi finché i grassi stanno nel 25% del pasto, fino a metà dose.
+    // Prima dell'allenamento contano i carboidrati; le poche proteine in meno passano agli altri pasti
+    if (pre && t.V && !aPz(t.V[0])) { const passo = Math.max(5, Math.round(t.V[1] * 0.2 / 5) * 5); const gMax = () => Math.min(T.grassi + 0.5, grassiMaxPre(tot().proteine, tot().carboidrati) + 0.3); for (let k = 0; k < 10 && tot().grassi > gMax() && gv - passo >= t.V[1] / 2; k++) gv -= passo; }
+    // …e lo stesso per una fonte di proteine grassa (yogurt di soia: 250 g fanno 6 g di grassi): cala di 10 g alla volta, mai sotto 40 g
+    if (pre && t.P && grassoPerPre(t.P)) { const gMaxP = () => Math.min(T.grassi + 0.5, grassiMaxPre(tot().proteine, tot().carboidrati) + 0.3); for (let k = 0; k < 25 && tot().grassi > gMaxP() && gp - 10 >= 40; k++) gp -= 10; }
     if (t.P && gp < (/in polvere/.test(t.P) ? 15 : 40)) return null;   // senza una porzione sensata di proteine non è un piatto (le polveri: bastano 15 g)
     if (!t.P && gc <= 0 && gf <= 0) return null;
     const tt = tot(), sopra = Math.max(0, tt.grassi - T.grassi) * 3 + Math.max(0, tt.carboidrati - T.carboidrati) * 1.5 + Math.max(0, tt.kcal - T.kcal - 30) * 0.15;
@@ -1440,13 +1464,16 @@ function completaProteine(data, slot) {
     scriviGiorno(data, copia); return false;   // sforava: si torna indietro
   };
   const cEscl = typeof categorieEscluse === "function" ? categorieEscluse() : new Set(), senzaLatteUova = cEscl.has("latticini") || cEscl.has("uova");
-  for (let giro = 0; giro < 25 && mancaData(data).proteine > 2; giro++) {
+  // fonte magra: pollo, pesce, tacchino… ma anche albume, yogurt greco 0% e skyr (poche kcal, quasi solo proteine)
+  const magra = (a) => a && a[3] <= 4 && (a[1] >= 15 || (a[1] >= 9 && a[1] * 4 >= a[0] * 0.6));
+  const baseCarbo = new Map();   // dose di partenza delle basi di carboidrati calate al punto 5
+  for (let giro = 0; giro < 40 && mancaData(data).proteine > 2; giro++) {
     const fatto =
-      // 1) una fonte magra già nel piatto: qualche grammo in più
+      // 1) una fonte magra già nel piatto: qualche grammo in più (prima mancavano 15-20 g di proteine quando albume e yogurt c'erano già in tutti i pasti)
       prova(g => { for (const p of g.pasti) { if (!(slot.has(p.pasto) && p.auto)) continue; for (const i of p.ingredienti || []) { const a = A[i.nome];
-        if (a && a[1] >= 15 && a[3] <= 4 && i.unita === "g" && i.qta + 10 <= (MAX[i.nome] || 250)) { i.qta += 10; return true; } } } return false; })
-      // 2) yogurt greco in uno spuntino o a colazione
-      || prova(g => { const n = primoNonEscluso(["Yogurt greco 0%", "Skyr", "Yogurt di soia", "Edamame"]); if (!n) return false; const p = g.pasti.find(x => slot.has(x.pasto) && x.auto && ["spuntino", "mattina", "sera", "colazione"].includes(x.pasto) && !(x.ingredienti || []).some(i => i.nome === n)); if (!p) return false; p.ingredienti.push({ nome: n, qta: 50, unita: "g", lock: true, cercato: n }); return true; })
+        if (magra(a) && i.unita === "g" && i.qta + 10 <= (MAX[i.nome] || 250)) { i.qta += 10; return true; } } } return false; })
+      // 2) yogurt greco in uno spuntino o a colazione (prima dell'allenamento solo se povero di grassi: niente yogurt di soia o edamame)
+      || prova(g => { const n = primoNonEscluso(["Yogurt greco 0%", "Skyr", "Yogurt di soia", "Edamame"]); if (!n) return false; const p = g.pasti.find(x => slot.has(x.pasto) && x.auto && ["spuntino", "mattina", "sera", "colazione"].includes(x.pasto) && !(x.ingredienti || []).some(i => i.nome === n) && !(preWorkout(data, x.pasto) && grassoPerPre(n))); if (!p) return false; p.ingredienti.push({ nome: n, qta: 50, unita: "g", lock: true, cercato: n }); return true; })
       // 3) albume a pranzo o a cena
       || prova(g => { const n = primoNonEscluso(["Albume", "Tofu", "Lenticchie cotte"]); if (!n) return false; const p = g.pasti.find(x => slot.has(x.pasto) && x.auto && ["cena", "pranzo"].includes(x.pasto) && !(x.ingredienti || []).some(i => i.nome === n)); if (!p) return false; p.ingredienti.push({ nome: n, qta: n === "Lenticchie cotte" ? 80 : 60, unita: "g", lock: true, cercato: n }); return true; })
       // 4) senza latticini o senza uova (vegani, intolleranti): proteine in polvere a colazione o in uno spuntino (20 g, al massimo 30).
@@ -1466,7 +1493,23 @@ function completaProteine(data, slot) {
           let cb = null; g.pasti.forEach(q => { if (!(slot.has(q.pasto) && q.auto)) return; (q.ingredienti || []).forEach(x => { const a = A[x.nome]; if (a && a[2] >= 15 && x.unita === "g" && x.qta >= 80 && (!cb || x.qta * a[2] > cb.qta * A[cb.nome][2])) cb = x; }); });
           if (cb) cb.qta -= 10;
           return true; }
-        return false; }, 1.5, 2));
+        return false; }, 1.5, 2))
+      // 5) carboidrati (o calorie) già al completo: la fonte magra cresce e cala un po' la base di carboidrati più grande (riso, pasta, pane, gallette…),
+      //    mai sotto metà della dose di partenza (prima, chi è vegano o ha poche calorie restava con 15-20 g di proteine in meno)
+      //    Se nel giorno non c'è nessuna fonte magra (es. vegani con legumi ed edamame), se ne aggiunge una a pranzo o a cena: albume, o seitan per chi non mangia uova
+      || prova(g => { const m = mancaData(data);
+        let src = null; for (const p of g.pasti) { if (!(slot.has(p.pasto) && p.auto)) continue; for (const i of p.ingredienti || []) { if (magra(A[i.nome]) && i.unita === "g" && i.qta + 10 <= (MAX[i.nome] || 250)) { src = i; break; } } if (src) break; }
+        let piu = 10;
+        if (!src) { const n = primoNonEscluso(["Albume", "Seitan", "Fesa di tacchino"]), pp = n && g.pasti.find(x => slot.has(x.pasto) && x.auto && (x.pasto === "pranzo" || x.pasto === "cena") && !(x.ingredienti || []).some(i => i.nome === n));
+          if (!pp) return false; src = { nome: n, qta: 0, unita: "g", lock: true, cercato: n }; pp.ingredienti.push(src); piu = 40; }
+        const a = A[src.nome], dC = a[2] * piu / 100, dK = a[0] * piu / 100;
+        let cb = null, kcb = ""; g.pasti.forEach((q, qi) => { if (!(slot.has(q.pasto) && q.auto)) return; (q.ingredienti || []).forEach((x, xi) => { const b = A[x.nome], k = qi + "|" + xi + "|" + x.nome; if (!b || x === src || x.unita !== "g" || b[2] < 15 || b[1] * 4 >= b[0] * 0.3 || b[3] >= 10) return;
+          if (x.qta - 5 < (baseCarbo.get(k) || x.qta) * 0.5) return; if (!cb || x.qta * b[2] > cb.qta * A[cb.nome][2]) { cb = x; kcb = k; } }); });
+        if (!cb) return false;
+        const b = A[cb.nome], togli = Math.max(5, Math.ceil(Math.max((dC - Math.max(0, m.carboidrati)) / (b[2] / 100), (dK - Math.max(0, m.kcal)) / (b[0] / 100)) / 5) * 5);
+        if (cb.qta - togli < (baseCarbo.get(kcb) || cb.qta) * 0.5) return false;
+        if (!baseCarbo.has(kcb)) baseCarbo.set(kcb, cb.qta);
+        src.qta += piu; cb.qta -= togli; return true; }, Math.max(0, -mancaData(data).grassi) + 1, Math.max(0, -mancaData(data).carboidrati) + 0.5);   // non peggiora la giornata di più di 1 g di grassi
     if (!fatto) break;
   }
 }
@@ -1491,6 +1534,7 @@ function ingrandisciGiorno(data, slot, largo, soloCarbo = false) {   // soloCarb
       (p.ingredienti || []).forEach((ing, ii) => {
         const a = A[ing.nome], k = pi + "|" + ii; if (!a || ing.unita === "q.b." || !(ing.qta > 0) || bloccati.has(k)) return;
         if (soloCarbo && !(a[2] >= 12 && a[2] * 4 >= a[0] * 0.5 && a[3] < 10)) return;   // solo fonti di carboidrati vere (non olio, frutta secca, formaggi)
+        if (grassoPerPre(ing.nome) && preWorkout(data, p.pasto)) return;   // prima dell'allenamento crescono banana, gallette, riso… non la bevanda di soia o le mandorle
         if (ing.unita === "g" && (PZ[ing.nome] || 0) >= 60 && (!window.pzPredefinito || window.pzPredefinito(ing.nome))) return;   // frutta a pezzi: resta intera o mezza (niente «1,4 banane»)
         const base = orig.get(k) || ing.qta, passo = a[3] >= 30 ? 2 : ing.unita === "pz" ? 0.5 : 5;
         const tetto = largo && m.carboidrati > 30 && a[2] >= 20 && (p.pasto === "pranzo" || p.pasto === "cena") ? 1.6 : 1.35;
@@ -1728,6 +1772,12 @@ function pianificaSettimanaVera(dataRif, soloData, opz = {}) {   // soloData: co
     if (!opz.stretto && (m.grassi < 0 || m.carboidrati < 0)) {   // il ritocco non è bastato: quei pasti si rifanno con la scelta più rigorosa
       const g = giornoDiario(d); g.pasti = g.pasti.filter(p => !(set.has(p.pasto) && p.auto)); scriviGiorno(d, g);
       pianificaSettimana(d, d, { ...opz, stretto: true, soloSlot: undefined });
+    } else if (!opz.stretto && m.proteine > Math.max(6, targetData(d).proteine * 0.06)) {   // mancano ancora tante proteine: si prova la scelta più rigorosa e si tiene la giornata migliore
+      const primaR = JSON.stringify(leggiDiario()[d] || null), manca0 = m.proteine;
+      const g = giornoDiario(d); g.pasti = g.pasti.filter(p => !(set.has(p.pasto) && p.auto)); scriviGiorno(d, g);
+      pianificaSettimana(d, d, { ...opz, stretto: true, soloSlot: undefined });
+      const m2 = mancaData(d), vuoto = [...set].some(s => !giornoDiario(d).pasti.some(p => p.pasto === s));
+      if (vuoto || m2.proteine >= manca0 || m2.grassi < 0 || m2.carboidrati < 0) { const dd = leggiDiario(); dd[d] = JSON.parse(primaR); salvaDiario(dd); }
     }
   });
   return { prima, messe };
@@ -1738,10 +1788,14 @@ function rigeneraGiorno(data, momento, tutti) {   // momento: solo quel pasto; s
   const orig = JSON.stringify(leggiDiario()[data] || null);
   const sopra = () => { const m = mancaData(data); return Math.max(0, -m.grassi) + Math.max(0, -m.carboidrati) + Math.max(0, -m.kcal - KCAL_EXTRA) / 10; };
   const sopraPrima = sopra();
+  // le proteine contano quanto il resto: un menu nuovo non deve lasciarne mancare molte più di prima (prima, cambiando più volte, si arrivava a -40/-60 g)
+  const protManca = () => Math.max(0, mancaData(data).proteine), tollProt = Math.max(6, targetData(data).proteine * 0.06);
+  const protPrima = Math.max(protManca(), tollProt);
   const g0 = giornoDiario(data), tolti0 = g0.pasti.filter(p => momento ? p.pasto === momento && (tutti || p.auto) : !pastoPassato(data, p.pasto));
-  const esc = rigenerati[data + (momento || "")] ||= { seme: 0, nomi: new Set() };
+  const esc = rigenerati[data + (momento || "")] ||= { seme: 0, nomi: new Set(), basi: new Set() };
+  esc.basi ||= new Set();
   const vecchi = JSON.stringify(tolti0.map(p => p.ricetta || p.nome));
-  tolti0.forEach(p => { esc.nomi.add(p.ricetta || ""); (p.ingredienti || []).forEach(i => esc.nomi.add(i.nome)); });
+  tolti0.forEach(p => { esc.nomi.add(p.ricetta || ""); esc.basi.add(p.ricetta || ""); if (p.composto && (p.pasto === "pranzo" || p.pasto === "cena")) esc.basi.add(p.composto); (p.ingredienti || []).forEach(i => esc.nomi.add(i.nome)); });
   const ripristina = () => { const d = leggiDiario(); if (orig === "null") delete d[data]; else d[data] = JSON.parse(orig); salvaDiario(d); };
   // escludendo piatti e ingredienti del menu di prima, un pasto può restare senza alternative (es. uno spuntino di solo «fiocchi di latte»):
   // in quel caso si riempie comunque, anche con piatti già visti, invece di lasciarlo vuoto
@@ -1755,14 +1809,16 @@ function rigeneraGiorno(data, momento, tutti) {   // momento: solo quel pasto; s
     ripristina();
     const g = giornoDiario(data); g.pasti = g.pasti.filter(p => !tolti0.some(t => JSON.stringify(t) === JSON.stringify(p))); scriviGiorno(data, g);
     esc.seme++;
-    if (prova === 4) esc.nomi.clear();   // finite le alternative nuove: si riconsiderano anche quelle già viste
-    const r = pianificaSettimana(data, data, { seme: esc.seme + prova, escludi: prova < 4 ? esc.nomi : undefined, soloSlot: momento, stretto: prova >= 3 });
+    if (prova === 4) { esc.nomi.clear(); esc.basi.clear(); }   // finite le alternative nuove: si riconsiderano anche quelle già viste
+    // prime prove: niente ricette né ingredienti di prima; poi solo ricette e secondi diversi (pollo → pesce), mentre yogurt, albume e le altre fonti degli spuntini restano
+    // (chi è vegano ha poche fonti di proteine: senza seitan, edamame e yogurt di soia mancavano 45 g di proteine)
+    const r = pianificaSettimana(data, data, { seme: esc.seme + prova, escludi: prova < 2 ? esc.nomi : prova < 4 ? esc.basi : undefined, soloSlot: momento, stretto: prova >= 3 });
     const nuovi = JSON.stringify(giornoDiario(data).pasti.filter(p => momento ? p.pasto === momento : p.auto).map(p => p.ricetta || p.nome));
     if (r.messe) riempiVuoti();
     const restaVuoto = [...slotPrima].some(s => !giornoDiario(data).pasti.some(p => p.pasto === s));
-    if (r.messe && !restaVuoto && sopra() <= sopraPrima + 0.01 && (nuovi !== vecchi || prova >= 7)) return { prima: { [data]: orig }, messe: r.messe };   // un menu che lascia un pasto vuoto si scarta
+    if (r.messe && !restaVuoto && sopra() <= sopraPrima + 0.01 && protManca() <= protPrima && nuovi !== vecchi) return { prima: { [data]: orig }, messe: r.messe };   // un menu che lascia un pasto vuoto (o senza proteine) si scarta
   }
-  ripristina();   // nessuna alternativa che stia nei valori del giorno: resta il pasto di prima
+  ripristina();   // nessuna alternativa che stia nei valori del giorno (o solo lo stesso menu di prima): resta il pasto di prima e lo si dice, invece di «✓ Pasti cambiati»
   return { prima: { [data]: orig }, messe: 0 };
 }
 function annullaPianificazione(prima) {

@@ -679,9 +679,18 @@ function esitoMossa(gap, d) {
   if (x.kcal < -60) return `+${r(-x.kcal)} kcal`;
   return "✓";
 }
-// Regole del coach: prima dell'allenamento niente grassi; dopo, proteine e carboidrati. Soglie facili da cambiare.
+// Regole del coach: prima dell'allenamento pochi grassi (≤ 25% delle kcal del pasto); dopo, proteine e carboidrati. Soglie facili da cambiare.
 const PRE_GRASSI_PASTO = 5;                // g di grassi in tutto il pasto (ricetta a ingredienti chiusi) oltre i quali compare ⚠ vicino al risultato
-const PRE_GRASSI_MAX = 3;                  // g di grassi in un alimento del pre-workout oltre i quali compare ⚠
+const PRE_GRASSI_MIN = 3;                  // sotto questi g di grassi un alimento del pre-workout non ha mai il ⚠ (anche a giornata quasi finita)
+// ⚠ sui grassi nel pre-workout: quando un alimento da solo supera l'obiettivo grassi di tutto il pasto (25% delle sue kcal, vedi grassiMaxPre in diario.js)
+const limiteGrassiPre = (c) => {   // ricordato per mezzo secondo: serve a ogni riga e a ogni sostituto, e l'obiettivo del pasto non dipende da ciò che c'è dentro
+  const ora = Date.now(), m = c._limGrassiPre;
+  if (m && m.data === c.data && m.pasto === c.pasto && ora - m.t < 500) return m.v;
+  let t = null; try { t = typeof c.target === "function" ? c.target() : null; } catch (e) {}
+  const v = Math.max(PRE_GRASSI_MIN, t && t.grassi > 0 ? t.grassi : 0);
+  c._limGrassiPre = { data: c.data, pasto: c.pasto, t: ora, v };
+  return v;
+};
 const POST_PROT_KG = 0.4, POST_CARBO_KG = 0.5;   // minimi del post-workout, in g per kg di peso
 // pre = pasto prima dell'allenamento (spuntino del pomeriggio, o di metà mattina se ti alleni al mattino); post = pasto dopo
 function contestoAllenamento(c) {
@@ -690,7 +699,7 @@ function contestoAllenamento(c) {
   return { pre: !!pre, post: !!post };
 }
 const grassiAlimento = (nome, qta) => { const a = (window.ALIMENTI || {})[nome]; return a ? a[3] * (+qta || 0) / 100 : 0; };
-const troppiGrassiPre = (nome, qta) => grassiAlimento(nome, qta) >= PRE_GRASSI_MAX;
+const troppiGrassiPre = (c, nome, qta) => grassiAlimento(nome, qta) > limiteGrassiPre(c);
 // Sostituti pronti per un alimento (per chi non sa con cosa cambiarlo): dello stesso tipo, adatti al momento (pre-workout: niente grassi; post: tengono le proteine), con la quantità a parità di calorie.
 // Ordinati dal più simile; ritorna tutti i candidati, chi li mostra ne prende tre per volta.
 function alternativeSostituzione(c, nome, qta, k) {
@@ -707,7 +716,7 @@ function alternativeSostituzione(c, nome, qta, k) {
   const dist = (n) => (Math.abs(A[n][1] - a0[1]) * 3 + Math.abs(A[n][2] - a0[2]) + Math.abs(A[n][3] - a0[3]) * 2) * (specifici.has(n) ? 0.5 : 1);   // somiglianza dei macro per 100 g; gli scambi noti passano avanti
   return cand.filter((n, i) => cand.indexOf(n) === i && n !== nome && A[n] && !dentro.has(n) && !MAI_CONSIGLIATI.test(n) && !/^Tuorlo/.test(n) && !scambioRompeRicetta(c, k, n))
     .map(n => ({ nome: n, g: Math.max(20, Math.min(300, Math.round(kcal / Math.max(A[n][0], 1) * 100 / 5) * 5)), d: dist(n) }))
-    .filter(x => !(pre && grassiAlimento(x.nome, x.g) >= PRE_GRASSI_MAX))
+    .filter(x => !(pre && troppiGrassiPre(c, x.nome, x.g)))
     .filter(x => !(post && famigliaProt(nome) && A[x.nome][1] * x.g / 100 < a0[1] * qta / 100 * 0.6))
     .sort((a, b) => a.d - b.d);
 }
@@ -1395,12 +1404,12 @@ function liberoHTML() {
     // una sola riga: nome · quantità · unità · cestino
     const crudo0 = /cott/i.test(it.nome) && typeof crudoLabel === "function" ? crudoLabel(it.nome, it.qta) : null;
     const crudo = [crudo0, eAlimentoTuo(it.nome) ? `<button class="btn-link lib-modifica-al" data-lib="al-modifica" data-nome="${esc(it.nome)}" aria-label="Modifica i valori nutrizionali">✏️ valori</button>` : ""].filter(Boolean).join(" · ") || null;   // riso, pasta… cotti: quanto pesarli da crudo
-    const avv = pre && troppiGrassiPre(it.nome, it.qta);   // pre-workout: niente grassi
+    const avv = pre && troppiGrassiPre(c, it.nome, it.qta);   // pre-workout: niente grassi
     const avvT = typeof avvisoTonnoRiga === "function" ? avvisoTonnoRiga(c, it) : "";   // tonno in scatola oltre il consigliato della settimana
     const alt2 = avv && c.avvAperto === k ? alternativePre(c, it.nome, it.qta, k) : [];
     return `<div class="lib-riga${it.grp == null ? " riga-titolo" : ""}">
       ${sel}${qtaHTML}
-      ${avv ? `<button class="lib-avv" data-lib-avv="${k}" aria-label="Prima dell'allenamento meglio senza grassi">⚠</button>` : ""}
+      ${avv ? `<button class="lib-avv" data-lib-avv="${k}" aria-label="Tanti grassi prima dell'allenamento possono appesantire">⚠</button>` : ""}
       ${avvT ? `<button class="lib-avv" data-lib-avvt="${k}" aria-label="Tonno in scatola oltre il consigliato">⚠</button>` : ""}
       <button class="lib-del" data-lib-del="${k}" aria-label="Rimuovi">${ICONA_CESTINO}</button>
     </div>${avvT && c.tonnoAperto === k ? `<div class="lib-avv-lista"><span class="avv-tonno">${esc(avvT)}</span>${alternativeTonno(it, k).map(x => `<button class="var-furbo lib-furbo" data-sost-scegli="${k}" data-nome="${esc(x.nome)}" data-g="${x.g}">${esc(x.nome.toLowerCase())} <b>${x.g} g</b></button>`).join("")}</div>` : ""}${avv && c.avvAperto === k ? `<div class="lib-avv-lista">${alt2.map(x => `<button class="var-furbo lib-furbo" data-sost-scegli="${k}" data-nome="${esc(x.nome)}" data-g="${x.g}">${esc(x.nome.toLowerCase())} <b>${x.g} g</b></button>`).join("")}</div>` : ""}${crudo ? `<div class="lib-crudo">${crudo}</div>` : ""}`;
@@ -1457,7 +1466,7 @@ function liberoHTML() {
     const opz = [...(pzG ? ["pz"] : []), ug, ...(!liq && puoUsareCucchiai(it.nome) ? ["cucchiaio", "cucchiaino"] : [])];   // una bevanda non si misura a cucchiai
     const equiv = gu ? `≈ ${Math.round(it.qta)} ${ug}` : (pzG ? `≈ ${fmtQta(it.qta / pzG)} pz` : "");   // quanto pesa quel pezzo / quanti pezzi sono quei grammi
     const scegli = opz.length > 1 ? `<span class="pm-unita">${opz.map(x => `<button class="pm-u${(gu ? u : ug) === x ? " on" : ""}" data-lib-unita-set="${k}|${x}" aria-pressed="${(gu ? u : ug) === x}">${ABBR[x] === "cucchiai" ? "cucc." : ABBR[x] === "cucchiaini" ? "c.ino" : x}</button>`).join("")}</span>` : "";
-    const avv = pre && troppiGrassiPre(it.nome, it.qta);
+    const avv = pre && troppiGrassiPre(c, it.nome, it.qta);
     const avvT = typeof avvisoTonnoRiga === "function" ? avvisoTonnoRiga(c, it) : "";
     const alt2 = avv && c.avvAperto === k ? alternativePre(c, it.nome, it.qta, k) : [];
     // pasto passato: l'alimento singolo dice già tutto nel titolo («60 g di mirtilli»), quindi niente tendina; resta per le ricette
@@ -1465,7 +1474,7 @@ function liberoHTML() {
     return `<div class="pm-blocco pm-card pm-piatto lib-voce${aperta ? " aperta" : ""}" data-voce="${esc(it.nome)}">
       <div class="pasto-riga pm-testa pm-ing lib-voce-testa${bloccato ? " sola-lettura pm-fissa" : ""}"${bloccato ? "" : ` data-voce-toggle="${esc(it.nome)}" role="button" tabindex="0" aria-expanded="${aperta}"`}>
         <span class="pr-testo"><b><i class="pr-check pm-ck">✓</i>${aperta ? `<span class="pm-nome-edit" data-lib-nome-edit="${k}" role="button" tabindex="0" aria-label="${esc(it.nome)}: tocca per sostituirlo">${esc(riepilogo)}</span>` : esc(riepilogo)}${avvisoEsclusoHTML(it.nome)}${gu && !inGrammi ? `<span class="pm-eq-riep"> ≈ ${Math.round(it.qta)} ${ug}</span>` : ""}</b>${piuPiatti ? macroStileHTML(m, { senzaKcal: true }) : ""}</span>
-        <span class="pr-kcal">${Math.round(m.kcal)}<small> kcal</small></span>${avv && !aperta && !bloccato ? `<button class="lib-avv" data-lib-avv="${k}" aria-label="Prima dell'allenamento meglio senza grassi">⚠</button>` : ""}${avvT && !aperta && !bloccato ? `<button class="lib-avv" data-lib-avvt="${k}" aria-label="Tonno in scatola oltre il consigliato">⚠</button>` : ""}${bloccato ? "" : frecciaHTML()}
+        <span class="pr-kcal">${Math.round(m.kcal)}<small> kcal</small></span>${avv && !aperta && !bloccato ? `<button class="lib-avv" data-lib-avv="${k}" aria-label="Tanti grassi prima dell'allenamento possono appesantire">⚠</button>` : ""}${avvT && !aperta && !bloccato ? `<button class="lib-avv" data-lib-avvt="${k}" aria-label="Tonno in scatola oltre il consigliato">⚠</button>` : ""}${bloccato ? "" : frecciaHTML()}
         <button class="lib-voce-del" data-lib-del="${k}" hidden tabindex="-1" aria-hidden="true"></button>
       </div>${aperta && bloccato ? `<div class="pm-dett">${righeSolaLetturaHTML([it])}</div>` : aperta ? `<div class="pm-dett pm-riga-sola">${righeK[k].replace(/<div class="lib-nome-txt[^"]*"[^>]*>[\s\S]*?<\/div>/, "")}</div>` : ""}${!bloccato && aperta ? presetHTML(k) : ""}${avvT && !aperta && !bloccato && c.tonnoAperto === k ? `<div class="lib-avv-lista"><span class="avv-tonno">${esc(avvT)}</span>${alternativeTonno(it, k).map(x => `<button class="var-furbo lib-furbo" data-sost-scegli="${k}" data-nome="${esc(x.nome)}" data-g="${x.g}">${esc(x.nome.toLowerCase())} <b>${x.g} g</b></button>`).join("")}</div>` : ""}${avv && !aperta && !bloccato && c.avvAperto === k ? `<div class="lib-avv-lista">${alt2.map(x => `<button class="var-furbo lib-furbo" data-sost-scegli="${k}" data-nome="${esc(x.nome)}" data-g="${x.g}">${esc(x.nome.toLowerCase())} <b>${x.g} g</b></button>`).join("")}</div>` : ""}
     </div>`;
@@ -1499,7 +1508,7 @@ function liberoHTML() {
       <div class="wiz-nav"><button class="btn-sec" data-lib="ignoto-annulla">Annulla</button><button class="btn" data-lib="ignoto-salva">✓ Salva alimento</button></div>
     </div>` : "";
 
-  const avvPre = pre ? c.items.filter(it => troppiGrassiPre(it.nome, it.qta)) : [];   // legenda del ⚠: cosa segnala e perché, così si impara
+  const avvPre = pre ? c.items.filter(it => troppiGrassiPre(c, it.nome, it.qta)) : [];   // legenda del ⚠: cosa segnala e perché, così si impara
   const fmtG = (n) => String(Math.round(n * 10) / 10).replace(".", ",");
   const righeBozza = ordine.map(k => righeK[k] + (c.items[k].grp == null ? presetHTML(k) : "")).join("");   // mentre componi: pulsanti rapidi sotto ogni alimento
   // piatti interi da aggiungere (Ripeti, ricette dei mangiati di recente): nome, porzioni, cestino
@@ -1510,7 +1519,7 @@ function liberoHTML() {
   const macroNuovoHTML = (it) => { const m = macroDa([it]); return m.kcal > 0 || m.proteine + m.carboidrati + m.grassi > 0 ? `<div class="lib-macro-nuovo">${macroStileHTML(m)}</div>` : ""; };
   const daAggiungere = nuovi.length || piattiN ? `<div class="pm-nuovi"><p class="pm-tot"><span>Da aggiungere</span></p>${piattiN}${nuovi.map(k => righeK[k] + macroNuovoHTML(c.items[k]) + presetHTML(k)).join("")}</div>` : "";
   const ingrLive = `<div class="lib-righe">${daAggiungere}${c.bozza ? righeBozza : righe}</div>
-      ${avvPre.length ? `<div class="lib-legenda-avv" role="note">${avvPre.map(it => `<p><span aria-hidden="true">⚠</span> <b>${esc(it.nome)}</b>: ${fmtG(grassiAlimento(it.nome, it.qta))} g di grassi. Prima di allenarti meglio senza grassi: rallentano la digestione.</p>`).join("")}</div>` : ""}`;
+      ${avvPre.length ? `<div class="lib-legenda-avv" role="note">${avvPre.map(it => `<p><span aria-hidden="true">⚠</span> <b>${esc(it.nome)}</b>: ${fmtG(grassiAlimento(it.nome, it.qta))} g di grassi. Tanti grassi subito prima di allenarti possono appesantire: meglio poco, o mangiarli almeno un'ora prima.</p>`).join("")}</div>` : ""}`;
   // inserendo un alimento nuovo si vede solo quello: niente idee né consigli; salvato o annullato, si torna al pasto
   if (c.anteprima) { const h = anteprimaHTML(c); if (h) return h; }
   if (ignoto) return `<button class="btn-link modal-indietro" data-lib="ignoto-annulla">‹ Torna al pasto</button>
