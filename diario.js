@@ -105,13 +105,19 @@ function pastiPost(data) {
 // quelli (spuntino, merenda) e ogni pasto vicino all'allenamento ha sotto il suo consiglio, in base a quante ore mancano.
 // Uno spuntino che cade all'inizio dell'allenamento (dall'ora d'inizio a mezz'ora dopo) è quello di prima: il consiglio dice «Alle …».
 // (Più tardi no: con l'allenamento alle 15 la merenda delle 16 arriva a fine allenamento ed è il recupero.)
+// Ma se anticiparlo lo porta a meno di un'ora e mezza da un pasto (pranzo 13:30, equitazione 15:30, merenda 16 → sarebbe alle 14:30):
+// il pasto fa già da «prima» e lo spuntino si mangia dopo l'allenamento, come recupero («💪 Dopo l'allenamento»).
 // Servono gli orari degli allenamenti (in Oggi o abituali nel Profilo): senza nessun orario niente consigli.
 function consigliOrari() { return typeof funzioneAttiva === "function" && funzioneAttiva("orariAllen"); }
 const ANTICIPO_SPUNTINO_ORE = 1;   // lo spuntino che cade all'inizio dell'allenamento: da mangiare un'ora prima di cominciare
 const DURANTE_ORE = 0.5;           // fin quando, dopo l'inizio, uno spuntino «cade durante» l'allenamento
+const DISTANZA_PASTO_ORE = 1.5;    // lo spuntino anticipato deve stare almeno a questa distanza dal pasto prima
 // (vale per tutti, anche senza la funzione: è il calcolo dei pasti; i consigli scritti sotto i pasti invece solo con la funzione accesa)
-function spuntinoDurante(pasti, orari, h) {
-  return pasti.find(p => (p === "mattina" || p === "spuntino") && orari[p] >= h && orari[p] <= h + DURANTE_ORE) || null;
+const spuntinoInizio = (pasti, orari, h) => pasti.find(p => (p === "mattina" || p === "spuntino") && orari[p] >= h && orari[p] <= h + DURANTE_ORE) || null;
+function spuntinoDurante(pasti, orari, h) {   // lo spuntino all'inizio dell'allenamento che si può anticipare (diventa il «prima»)
+  const sp = spuntinoInizio(pasti, orari, h); if (!sp) return null;
+  const pasto = pasti.filter(p => !eSpuntino(p) && orari[p] < h).sort((a, b) => orari[b] - orari[a])[0];   // l'ultimo pasto (colazione, pranzo, cena) prima dell'allenamento
+  return !pasto || h - ANTICIPO_SPUNTINO_ORE - orari[pasto] >= DISTANZA_PASTO_ORE ? sp : null;
 }
 const oraBreve = (h) => h % 1 ? fmtOra(h) : String(h);   // «alle 16», «alle 16:30»
 const PASTI_FEMMINILI = ["colazione", "spuntino", "cena"];   // la colazione, la merenda, la cena (lo spuntino della mattina e il pranzo: maschili)
@@ -124,6 +130,7 @@ function consiglioOrario(data, p) {
   const dur = s.find(x => spuntinoDurante(m, o, x.h) === p && pre.includes(p));
   if (dur) return { tipo: "pre", testo: `⚡ Alle ${oraBreve(Math.max(0, dur.h - ANTICIPO_SPUNTINO_ORE))} · pochi grassi` };
   const dopo = s.find(x => x.h > t), ore = dopo ? dopo.h - t : 99;
+  if (postWorkout(data, p) && s.some(x => spuntinoInizio(m, o, x.h) === p)) return { tipo: "post", testo: "💪 Dopo l'allenamento" };   // cadeva durante, troppo vicino al pasto prima per anticiparlo
   if (postWorkout(data, p)) return { tipo: "post", testo: ore <= 3 ? "💪 Recupero leggero" : "💪 Proteine e carboidrati" };
   if (pre.includes(p)) return { tipo: "pre", testo: p === "colazione" ? "⚡ Leggera e digeribile" : "⚡ Pochi grassi" };
   if (ore <= 3 && !eSpuntino(p)) return { tipo: "pre", testo: `⚡ ${agg("Leggero", "Leggera")}: dopo ti alleni` };
