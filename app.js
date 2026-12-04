@@ -1196,28 +1196,33 @@ function crudoLabel(nome, grammi) {
 }
 
 // Piatti e preparazioni che non si comprano già fatti (si preparano in casa o si mangiano fuori): non compaiono in lista
-const SPESA_COMPOSTI = /^(cappuccino|frittata|pizza|sushi|nigiri|maki|uramaki|poke|kebab|panino|hot dog|club sandwich|tramezzino|cotoletta|gyoza|involtini|lasagne|minestrone|zuppa|crema di verdure|brodo|verdure (grigliate|al forno)|caponata|rag[uù]|besciamella|suppl[iì]|crostini|caprese|ossobuco|saltimbocca|brasato|bollito|ribollita|panzanella|smoothie|frullato|cioccolata calda|gin tonic|spritz|mojito|negroni|aperitivo|salumi misti|formaggi misti|tiramis[uù]|brownie|muffin|pancake|french toast|cheesecake|crostata|torta|crepes|waffle|quesadilla|paella|pad thai|cornetto|poke|pasta (al|alla|all|cacio|ai|agli)|risotto|riso alla|insalata di riso|porridge|spremuta|pur[eèé] |purea|crocchette|vellutata|bruschetta|sugo|patate (lesse|al forno)|patatine fritte|toast|polpette|tartare|carpaccio|sashimi|arrosto|pollo arrosto|spezzatino|straccetti|tempura|pollo al curry|nachos|stufato|nuggets|bevanda isotonica|gel energetico|energy drink|maltodestrine|bcaa|glutammina|creatina|collagene|magnesio|vitamina|omega|ginseng|caseina)/i;
+const SPESA_COMPOSTI = /^(cappuccino|frittata|pizza|sushi|nigiri|maki|uramaki|poke|kebab|panino|hot dog|club sandwich|tramezzino|cotoletta|gyoza|involtini|lasagne|minestrone|zuppa|crema di verdure|brodo|verdure (grigliate|al forno)|caponata|rag[uù]|besciamella|suppl[iì]|crostini|caprese|ossobuco|saltimbocca|brasato|bollito|ribollita|panzanella|smoothie|frullato|cioccolata calda|gin tonic|spritz|mojito|negroni|aperitivo|salumi misti|formaggi misti|tiramis[uù]|brownie|muffin|pancake|french toast|cheesecake|crostata|torta|crepes|waffle|quesadilla|paella|pad thai|cornetto|poke|pasta (al|alla|all|cacio|ai|agli)|risotto|riso alla|insalata di riso|porridge|spremuta|pur[eèé] |purea|crocchette|vellutata|bruschetta|sugo|patate (lesse|al forno)|patatine fritte|toast|polpette|tartare|carpaccio|sashimi|arrosto|pollo arrosto|spezzatino|straccetti|tempura|pollo al curry|nachos con|stufato|nuggets|bevanda isotonica|gel energetico|energy drink|maltodestrine|bcaa|glutammina|creatina|collagene|magnesio|vitamina|omega|ginseng|caseina)/i;
 // Reparto del supermercato per ogni ingrediente (prima regola che combacia). Non esiste «Altro»: ogni voce ha un reparto.
-function repartoDi(nome) {
+function repartoDi(nome, soloNome) {
   const n = nome.toLowerCase();
   const R = [
     ["Casa e igiene", /carta (igienica|assorbente|da cucina|forno)|scottex|tovagli|fazzolett|detersiv|detergent|sapone|bagnoschiuma|shampoo|balsamo|dentifric|spazzolin|deodorant|assorbent|cotone|cotton fioc|rasoi|schiuma da barba|crema (viso|mani|corpo)|spugn|strofinacc|pezz[ae]|candeggin|ammorbidente|lavastoviglie|lavatrice|pulitor|sgrassator|anticalcare|ammoniaca|sacchett|sacchi|pellicola|alluminio|carta forno|stuzzicadenti|candele|lampadin|pile\b|batterie|insetticida|deumidificator|igienizzant|mascherin|cerotti|disinfettant|salviett|spray|lucido|scopa|paletta|secchio|guanti|filtri|capsule (caff|lavast)|lettiera|mangime/],
     ["Dispensa", /whey|caseina|bcaa|glutammina|collagene|creatina|omega 3|multivitamin|integrator/],   // integratori: non sono carne o pesce
     ["Pane, pasta e cereali", /gallette|crostini|bagel|english muffin/],
     ["Bevande", /^cappuccino di/],
+    ["Dispensa", /crema spalmabile|spalmabile (al|alla|di) (cacao|nocciol|pistacch|arachid)|crema (al|alla|di) (cacao|nocciol|pistacch|arachid)/],   // creme dolci da spalmare: non sono formaggio
+    ["Pane, pasta e cereali", /bauletto|pan carr|pan bauletto|pane in cassetta|pan(e)? per tramezzini|pane a fette/],
+    ["Dispensa", /nachos|chips|patatine|salatini|pringles|snack salat|popcorn|pop corn|tarallini/],   // snack salati (corsia degli snack): si comprano, non sono «scorte»
+    ["Dolci", /cantucci|amarett|savoiard|frollin|biscott|brioche|torrone|marshmallow|crumble|muffin|cookie|pan di stelle|ringo|oreo|krumiri|baiocchi|macine|gocciole/],   // prima della frutta secca: i cantucci alle mandorle sono biscotti
     ["Dispensa", /^(proteine|burro d'arachidi|burro di mandorle|fecola|amido|lievito|bicarbonato|vaniglia|zucchero|eritritolo|dolcificante|stevia|sciroppo|miele|marmellata|confettura|nutella|crema di (nocciole|pistacchio)|cacao|pangrattato|gelatina|proteine in polvere|tapioca|semolino|maltodestrine|t[eè]$|tisana|matcha|caff[eè]|patatine in busta|popcorn)/],
     ["Bevande", /^(acqua|coca cola|fanta|succo|limonata|birra|vino|prosecco|gin$|vodka|rum$|tonica|bevanda isotonica|energy)/],
     ["Pane, pasta e cereali", /^farina|noodles|^pasta|ramen|fogli di riso|ravioli|tagliatelle|gnocchi|tortellini|biscotti secchi|^pane|^pancarr/],
     ["Carne e pesce", /bresaola|tacchino|pollo|manzo|vitello|maiale|salmone|tonno|gamber|merluzzo|sgombro|prosciutto|dentice|spigola|branzino|orata|sogliola|totani|scampi|mazzancolle|aragosta|ostriche|polpo|calamari|cozze|vongole|trota|nasello|pesce|baccal|stoccafisso|aringa|guanciale|salame|salsiccia|speck|trippa|coniglio|agnello|anatra|cavallo|wurstel|mortadella|pancetta|sardine|alici|seppie|platessa|surimi|strutto/],
     ["Latticini e uova", /uov|albume|tuorlo|skyr|yogurt|yoghurt|hi ?pro\b|hipro|danone|activia|danacol|oikos|fage\b|m[uü]ller|yomo|vipiteno|zymil|kefir|ricotta|fiocchi di latte|feta|parmigiano|\bgrana\b|pecorino|formaggio|^latte(?! di cocco)|bevanda (di|al)|mozzarella|crescenza|asiago|fontina|provol|scamorz|stracchino|burrata|mascarpone|panna|burro|kefir|gorgonzola|caciotta|taleggio|emmental|quark|brie|camembert|cheddar|gouda|edam\b|groviera|gruy|leerdammer|philadelphia|spalmabile|caciocavallo|quartirolo|robiola|primo sale|montasio|halloumi|tomino|squacquerone|casatella|fontal|raclette|\btoma\b|bel paese|castelmagno|bitto|maasdam|paneer|labneh|cottage|cagliata|latticin|budino|gelato|ghiacciolo|margarina|besciamella/],
-    ["Legumi e scatolame", /burger vegetale|falafel|ceci|cicerchie|lupini|fagioli|lenticchie|edamame|tofu|tempeh|seitan|\bmais\b|olive|passata|latte di cocco|kimchi|piselli|fave\b|concentrato di pomodoro|latte di cocco|soia texturizzata|alghe|nori|wakame|miso|shirataki/],
+    ["Legumi e scatolame", /acciughe|burger vegetale|falafel|ceci|cicerchie|lupini|fagioli(?!ni)|lenticchie|edamame|tofu|tempeh|seitan|\bmais\b|olive|passata|latte di cocco|kimchi|piselli|fave\b|concentrato di pomodoro|latte di cocco|soia texturizzata|alghe|nori|wakame|miso|shirataki/],
     ["Pane, pasta e cereali", /pane|pasta|riso|quinoa|couscous|noodles|avena|gallett|crackers|granola|tortilla|farro|bulgur|orzo|piadina|fette biscottate|polenta|miglio|grano saraceno|muesli|cornflakes|pancarr|grissini|taralli|focaccia|pita|naan|wrap|udon|spaghetti|tortellini|amaranto|pavesini|popcorn|spaghetti di soia/],
     ["Salse e spezie", /guacamole|olio|salsa|teriyaki|pesto|tahina|hummus|curry|cannella|\bsale\b|curcuma|cumino|origano|rosmarino|salvia|\btimo|alloro|zafferano|garam|peperoncino|paprika|spezie|cardamomo|chiodi di garofano|sumac|za'atar|harissa|capperi|tamari|erbe aromatiche|dado|coriandolo|erba cipollina|aceto|senape|maionese|ketchup|wasabi|zenzero|prezzemolo|basilico/],
     ["Frutta secca", /mandorl|noci|arachid|semi|sesamo|cocco|chia|datter|pistacch|nocciol|anacardi|pinoli|uvetta|prugne secche|fichi secchi|albicocche secche|bacche di goji|cranberries|frutta secca/],
     ["Dolci", /cioccolat|biscotti|lotus|wafer|plumcake|barretta|merendin|crostata|brownie|gelato|caramell|croissant|donut/],
-    ["Frutta e verdura", /avocado|banana|broccoli|carot|cetriol|fragol|frutti rossi|insalata|kiwi|lime|limone|mango|mela\b|mele\b|mirtill|arancia|peperon|pomodor|rucola|spinaci|zucchin|asparagi|cavol|funghi|cipoll|melanzan|zucca|patat|broccoletti|valeriana|rafano|porcini|scalogn|ribes|topinambur|crauti|finocchi|sedano|carota|lattuga|porri|bietol|radicch|cicoria|rape\b|ravanelli|verza|cime di rapa|indivia|carciofi|melagrana|pera\b|pesca|uva\b|ananas|anguria|melone|clementine|prugne|albicocche|mandarino|pompelmo|fichi|ciliegie|cachi|lamponi|more\b|papaya|nettarina|nespole|fico d'india|aglio|agrumi|frutta|verdur/],
+    ["Frutta e verdura", /avocado|banana|broccoli|carot|cetriol|fragol|frutti rossi|insalata|kiwi|lime|limone|mango|mela\b|mele\b|mirtill|arancia|peperon|pomodor|rucola|spinaci|zucchin|asparagi|cavol|funghi|cipoll|melanzan|zucca|patat|broccoletti|valeriana|rafano|porcini|scalogn|ribes|topinambur|crauti|finocchi|sedano|carota|lattuga|porri|bietol|radicch|cicoria|rape\b|ravanelli|verza|cime di rapa|indivia|carciofi|melagrana|pera\b|pesca|uva\b|ananas|anguria|melone|clementine|prugne|albicocche|mandarino|pompelmo|fichi|ciliegie|cachi|lamponi|more\b|papaya|nettarina|nespole|fico d'india|aglio|agrumi|fagiolini|frutta|verdur/],
   ];
   for (const [rep, re] of R) if (re.test(n)) return rep;
+  if (soloNome) return null;
   // nessuna regola per nome (alimenti nuovi o rari): si decide dai valori nutrizionali, così nessuna voce resta senza reparto
   const a = (window.ALIMENTI || {})[nome];
   if (a) {
@@ -1230,9 +1235,12 @@ function repartoDi(nome) {
   }
   return "Dispensa";
 }
+// il reparto deciso da una regola sul nome (null = nessuna regola: deciso dai valori nutrizionali o di ripiego).
+// Per dire che una cosa «dura mesi» serve una regola: un alimento sconosciuto (nachos di una marca) non va in dispensa per esclusione.
+const repartoPerNome = (nome) => repartoDi(nome, true);
 // Cose che durano mesi (spezie, salse, olio, miele, frutta secca, farine…): in lista vanno in «Da controllare in dispensa», senza grammi
-const DISPENSA_FRESCHI = /hummus|pesto|guacamole|tzatziki|basilico|prezzemolo|coriandolo|erba cipollina|^zenzero$|zenzero fresco|salsa yogurt|patatine|croissant|donut|cornetto/i;   // freschi o snack che finiscono presto: restano nel loro reparto
-const durataLunga = (nome) => !DISPENSA_FRESCHI.test(nome) && (["Salse e spezie", "Dispensa", "Frutta secca"].includes(repartoDi(nome)) || /^(farina|cacao|amido|fecola|lievito)/i.test(nome));
+const DISPENSA_FRESCHI = /hummus|pesto|guacamole|tzatziki|basilico|prezzemolo|coriandolo|erba cipollina|^zenzero$|zenzero fresco|salsa yogurt|patatine|nachos|chips|salatini|pringles|popcorn|pop corn|tarallini|croissant|donut|cornetto/i;   // freschi o snack che finiscono presto: restano nel loro reparto
+const durataLunga = (nome) => !DISPENSA_FRESCHI.test(nome) && (["Salse e spezie", "Dispensa", "Frutta secca"].includes(repartoPerNome(nome)) || /^(farina|cacao|amido|fecola|lievito)/i.test(nome));
 const ORDINE_REPARTI = [
   "Frutta e verdura", "Carne e pesce", "Latticini e uova",
   "Pane, pasta e cereali", "Legumi e scatolame", "Salse e spezie",
@@ -1391,10 +1399,10 @@ function consumiPerAlimento(giorniISO, perGiorni) {
       // un piatto (cappuccino, omelette, porridge…) in lista diventa i suoi ingredienti: si compra il latte, non il cappuccino
       const parti = ingredientiSpesa(i.nome) || [[i.nome, 1]];
       parti.forEach(([nome, fr]) => {
-        const e = st[nome] ||= { giorni: 0, g: 0, perGiorno: {} };
+        const e = st[nome] ||= { giorni: 0, g: 0, perGiorno: {}, date: [] };
         e.g += grammiIng(i) * fr;
         e.perGiorno[x] = (e.perGiorno[x] || 0) + grammiIng(i) * fr;
-        if (!visti.has(nome)) { visti.add(nome); e.giorni++; }
+        if (!visti.has(nome)) { visti.add(nome); e.giorni++; e.date.push(x); }
       });
     }));
   });
@@ -1424,17 +1432,29 @@ function giorniSpesaScelti() { const n = +localStorage.getItem("mp_spesa_giorni"
 // di un giorno scritto × i giorni della spesa (mai meno di quanto ne hai mangiato in un giorno). Dai pasti pianificati nei giorni
 // della spesa si aggiungono solo le cose che di solito non compri (es. i gamberi di una ricetta nuova). Il resto lo aggiungi tu.
 // Con meno di 3 giorni scritti (app appena installata): tutto quello dei pasti pianificati in quei giorni.
+// Snack, aperitivo e dolcetti: si segnano nel diario ma non sono «da avere in casa» (10 olive all'aperitivo non vogliono dire comprarle).
+// In lista solo se li aggiungi tu.
+const SPESA_SNACK = /nachos|chips|patatine|salatini|pringles|snack|popcorn|pop corn|taralli|olive|arachidi salat|noccioline|pistacchi salat|crostini|cioccolatin|caramell|gelato|ghiacciol|merendin|marshmallow|donut|kinder|ovetto/i;   // cornetti, brioche, biscotti: colazione, restano (se li mangi spesso)
+// Quante volte va mangiata una cosa nelle ultime 2 settimane per finire in lista: 3 giorni (meno se hai scritto pochi giorni: 1 su 3, 2 su 6).
+// Le cose mangiate una volta ogni tanto (la ricotta di 10 giorni fa, i nachos del mese) non si comprano in automatico.
+const sogliaGiorniSpesa = (nValidi) => Math.max(1, Math.min(3, Math.ceil(nValidi / 3)));
 function statSpesa() {
   const oggi = oggiISO(), N = giorniSpesaScelti();
   const passati = []; for (let k = 0; k < GIORNI_SPESA; k++) passati.push(addGiorniISO(oggi, -k));   // anche oggi: chi fa la spesa la sera trova i pasti della giornata
   const ab = consumiPerAlimento(passati, N);
+  const togliSnack = (st) => Object.keys(st).forEach(n => { if (SPESA_SNACK.test(n)) delete st[n]; });
   if (ab.nValidi < ABITUDINI_MIN) {   // pochi giorni scritti (es. app nuova e solo oggi compilato): una media non vale, si usano i pasti pianificati dei giorni della spesa
     const tutti = []; for (let k = 0; k < N; k++) tutti.push(addGiorniISO(oggi, k));
-    const r = consumiPerAlimento(tutti, null);
+    const r = consumiPerAlimento(tutti, null); togliSnack(r.st);
     return { st: r.st, nGiorni: r.nValidi, modo: r.nValidi ? "piano" : "vuota", giorni: N, nuovi: 0 };
   }
+  togliSnack(ab.st);
+  // abitudini vere: i giorni si contano per cosa da comprare («Pasta» e «Pasta cotta» sono la stessa pasta)
+  const dateDi = {}; Object.entries(ab.st).forEach(([n, e]) => { const k = nomeSpesa(n).toLowerCase(); (dateDi[k] ||= new Set()); e.date.forEach(x => dateDi[k].add(x)); });
+  const soglia = sogliaGiorniSpesa(ab.nValidi);
+  Object.keys(ab.st).forEach(n => { if (dateDi[nomeSpesa(n).toLowerCase()].size < soglia) delete ab.st[n]; });
   const futuri = []; for (let k = 1; k < N; k++) futuri.push(addGiorniISO(oggi, k));
-  const pi = consumiPerAlimento(futuri, null);
+  const pi = consumiPerAlimento(futuri, null); togliSnack(pi.st);   // i pasti già pianificati (Compila, ricette): i loro ingredienti servono davvero
   const st = ab.st, giaSoliti = new Set(Object.keys(st).map(n => nomeSpesa(n).toLowerCase()));
   let nuovi = 0;
   Object.entries(pi.st).forEach(([nome, e]) => { if (!giaSoliti.has(nomeSpesa(nome).toLowerCase()) && !st[nome]) { st[nome] = e; nuovi++; } });
@@ -1569,8 +1589,10 @@ const fmtPacco = (g, u) => g >= 1000 ? fmtPeso(g, u) : `${Math.round(g)} ${u}`;
 function compraSpesa(nome, nome0, g0) {
   const rep = repartoDi(nome), g = qtaSettimanaG(nome0, g0);
   if (SPESA_A_PESO.has(rep)) return { info: qtaSettimanaLabel(nome0, g0), q: g };
-  if (durataLunga(nome)) return { controllare: true };
   const pacco = paccoG(nome);
+  // dura mesi (olio, spezie, frutta secca, miele…): «In dispensa» se ne serve poco (meno di 1/3 di confezione) o se ne hai ancora abbastanza in casa.
+  // Prima ci finiva sempre, anche le mandorle che mangi ogni giorno.
+  if (durataLunga(nome)) { const r = restoInCasa(nome); if (g < pacco / 3 || (r !== null && r >= g)) return { controllare: true }; }
   // ne serve poco (meno di 1/3 di confezione): «In dispensa» solo se sai di averne ancora abbastanza (spuntato in una spesa recente e non finito).
   // Prima bastava «poco» per nasconderlo: uova, pane, pasta, riso, latte, albume… sparivano dalla lista anche se in casa non c'erano.
   if (g < pacco / 3) { const r = restoInCasa(nome); if (r !== null && r >= g) return { controllare: true }; }
