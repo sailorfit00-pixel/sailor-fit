@@ -15,6 +15,32 @@ function allineaOggi() {
   return false;
 }
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && allineaOggi() && typeof renderOggi === "function") renderOggi(); });
+// Riaprendo l'app (rimasta in sottofondo almeno 1 minuto) si torna sempre su Oggi, al giorno di oggi: prima restava sul giorno
+// che stavi guardando (es. domani, mentre segnavi i pasti di domani). Un salto veloce in un'altra app (meno di 1 minuto) non cambia nulla.
+// Non si tocca niente se c'è qualcosa da salvare (pasto con modifiche, profilo cambiato) o se sei nel questionario.
+const RITORNO_OGGI_MS = 60 * 1000;
+let _nascostaAlle = 0;
+function tornaAOggiRiaprendo() {
+  const m = document.getElementById("modal");
+  if (m && !m.hidden) {
+    if (document.body.classList.contains("qz-aperto") || document.body.classList.contains("qz-primo") || m.classList.contains("modal-qz")) return;
+    if (typeof profiloModificato === "function" && profiloModificato()) return;
+    const c = typeof liberoCtx !== "undefined" ? liberoCtx : null;
+    if (c && c.vivo && document.querySelector("#modal-content .lib-corpo, #modal-content [data-pasto-salva]")) {
+      const nuovi = (c.items || []).some(x => x.nuovo) || (c.piattiNuovi || []).length;
+      if (nuovi || (typeof pastoDaSalvare === "function" && pastoDaSalvare(c)) || document.querySelector("#modal-content [data-pasto-salva]")) return;
+    }
+    if (typeof closeModal === "function") closeModal();
+    if (!m.hidden) return;   // il pannello ha chiesto qualcosa: resta lì
+  }
+  if (vistaHome === "oggi" && dataDiario === oggiISO() && !(typeof giornoSelSett !== "undefined" && giornoSelSett)) return;   // già su oggi: la pagina resta dov'era
+  vaiA("oggi");
+}
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "hidden") { _nascostaAlle = Date.now(); return; }
+  const via = _nascostaAlle ? Date.now() - _nascostaAlle : 0; _nascostaAlle = 0;
+  if (via >= RITORNO_OGGI_MS) { try { tornaAOggiRiaprendo(); } catch (e) {} }
+});
 
 // Ordine "nel tempo" dei pasti e quota indicativa di ciascuno sulla giornata
 // "spuntino" è quello del pomeriggio (pre-workout): così i pasti già salvati restano al loro posto
