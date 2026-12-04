@@ -395,6 +395,7 @@ ul.pasti li.libero .pasto-nome { color: var(--accent); }
 .pasto-riga.prossimo .pr-kcal { color: var(--accent); }
 .nota { background: var(--card); border-radius: 14px; padding: 12px 14px; margin: 0; font-size: 14px; line-height: 1.45; }
 .nota.ok { color: var(--accent); }
+html[data-tema="chiaro"] .nota.ok { background: rgba(31,158,95,.10); }   /* tema chiaro: «Giornata in linea» nel suo riquadro verde chiaro (bianco su bianco non si vedeva) */
 .aggiungi-altro { align-self: center; }
 
 /* Editor pasto */
@@ -819,6 +820,12 @@ body[data-tab="oggi"] #tab-oggi, body[data-tab="settimana"] #tab-settimana, body
 .gk-warn { fill: #f0a04b; background: #f0a04b; }
 /* Un riquadro per pasto: i nomi dei piatti su massimo due righe */
 .pr-testo b.pr-nomi { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-height: 1.3; }
+/* «Consigli sugli orari dell'allenamento» (funzione facoltativa): una riga colorata sotto i piatti, prima (giallo) o dopo (colore del tema) */
+.pr-consiglio { display: block; margin-top: 2px; font-size: 12px; font-weight: 500; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }   /* sempre una riga sola: la schermata non si allunga */
+.pr-consiglio.pre { color: var(--warn); }
+.pr-consiglio.post { color: var(--lilla, var(--accent)); }
+.pr-consiglio.pre.alt { color: var(--mp); }
+@media (max-width: 340px) { .pr-consiglio { font-size: 11px; letter-spacing: -.2px; } }   /* telefoni piccoli: resta in una riga */
 /* Elenco dei piatti di un pasto */
 .pm-tot { margin: -4px 0 14px; color: var(--muted); font-size: 14px; }
 .pm-tot b { color: var(--text); }

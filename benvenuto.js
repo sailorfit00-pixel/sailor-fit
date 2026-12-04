@@ -401,7 +401,7 @@ function qzFine() {
     fattoreAttivita: (QZ_LAVORO.find(x => x[2] === R.lavoro) || QZ_LAVORO[0])[3],
     pasti: (R.pasti || []).length ? ORDINE_TEMPO.filter(p => (R.pasti || []).includes(p) && (p !== "sera" || String(R.pastoAltro || "").trim())) : ORDINE_BASE.slice(),   // saltato: i pasti di base
     nomeSera: String(R.pastoAltro || "").trim(),
-    funzioni: Object.assign(Object.fromEntries(["ricette", "spesa"].map(x => [x, (R.funzioni || []).includes(x)])), { allenamenti: (R.funzioni || []).includes("allenamenti") && !senzaSport(R) }),   // nessuno sport scelto (o saltato): niente «Riposo» né allenamenti, si accendono dal Profilo   // quello che non ha scelto non compare
+    funzioni: Object.assign(Object.fromEntries(["ricette", "spesa"].map(x => [x, (R.funzioni || []).includes(x)])), { allenamenti: (R.funzioni || []).includes("allenamenti") && !senzaSport(R) }, (pf.funzioni || {}).orariAllen === true ? { orariAllen: true } : {}),   // i consigli sugli orari (accesi dal Profilo) restano accesi rifacendo il questionario   // nessuno sport scelto (o saltato): niente «Riposo» né allenamenti, si accendono dal Profilo   // quello che non ha scelto non compare
     orari: Object.fromEntries(ORDINE_TEMPO.map(p => [p, typeof R.orari[p] === "number" ? R.orari[p] : ORARI_DEFAULT[p]])),
     esclusioni: { allergie: (R.allergie || []).filter(x => x !== QZ_NESSUNO), nonMangio: (R.nonMangio || []).filter(x => x !== QZ_NESSUNO),
       altri: String(R.nonMangioAltri || "").split(/[,;\n]/).map(x => x.trim()).filter(x => normCibo(x).length >= 3),

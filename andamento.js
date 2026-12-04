@@ -132,11 +132,9 @@ const IDEE_PROTEINE = {
 const IDEE_GRASSI = [["un filo d'olio", "Olio EVO"], ["avocado", "Avocado"], ["frutta secca", "Mandorle"], ["semi", "Semi di zucca"]];
 const IDEE_CARBO = [["pane", "Pane integrale"], ["riso", "Riso basmati cotto"], ["frutta", "Banana"], ["patate", "Patate lesse"]];
 const IDEE_FIBRE = [["verdura", "Zucchine"], ["legumi", "Lenticchie cotte"], ["frutta", "Mela"], ["cereali integrali", "Pane integrale"], ["riso integrale", "Riso integrale cotto"]];
-// il nome di un pasto nel periodo: la merenda è «pre-workout» solo se lo era nella maggior parte dei giorni
+// il nome di un pasto nel periodo
 function nomePastoPeriodo(p, giorni) {
-  if (p !== "spuntino" && p !== "mattina") return nomePasto(p);   // (anche il dopo cena: il suo nome)
-  const pre = giorni.filter(g => typeof preWorkout === "function" && preWorkout(g.data, p)).length;
-  return pre > giorni.length / 2 ? "pre-workout" : p === "spuntino" ? "merenda" : "spuntino";
+  return nomePasto(p);   // i nomi sono sempre gli stessi: spuntino, merenda (anche il dopo cena: il suo nome)
 }
 function analisi(giorni, pesiPeriodo) {
   const out = []; // { liv: "ok"|"warn"|"info", testo, peso }

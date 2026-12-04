@@ -1918,11 +1918,15 @@ function openModal(html) {
 // sotto (es. finire su 📊): per mezzo secondo i tocchi fuori dai pannelli si ignorano.
 // Funzioni facoltative scelte nel questionario («Cosa vuoi nella tua app?»): ricette e idee, lista della spesa. (I consigli furbi ci sono sempre.)
 // Chi usava già l'app prima di questa domanda (profilo senza «funzioni») le ha tutte. Si cambiano in Profilo → Funzionalità dell'app.
-const FUNZIONI_APP = [["ricette", "📖", "Ricette e idee per i pasti", "il ricettario e le idee di piatti nei pasti"], ["spesa", "🛒", "Lista della spesa", "nel Profilo e con Detta («aggiungi … alla spesa»)"], ["allenamenti", "🏋️", "Allenamenti", "lo sport del giorno in Oggi e in Settimana: quando ti alleni, più calorie"]];
+const FUNZIONI_APP = [["ricette", "📖", "Ricette e idee per i pasti", "il ricettario e le idee di piatti nei pasti"], ["spesa", "🛒", "Lista della spesa", "nel Profilo e con Detta («aggiungi … alla spesa»)"], ["allenamenti", "🏋️", "Allenamenti", "lo sport del giorno in Oggi e in Settimana: quando ti alleni, più calorie"], ["orariAllen", "⏱️", "Consigli sugli orari dell'allenamento", "sotto i pasti vicini all'allenamento: cosa mangiare prima e dopo, in base all'ora"]];
+// «orariAllen» è spenta finché non la accendi (le altre sono accese) e c'è solo con gli allenamenti accesi
+const FUNZIONI_SPENTE_DI_BASE = ["orariAllen"];
 let _funzCache = { raw: undefined, f: null };   // si chiede spesso (anche per ogni giorno della settimana): si rilegge solo se il profilo è cambiato
 function funzioneAttiva(nome) { if (nome === "consigli" || nome === "compila") return true;   // consigli furbi e «Compila i pasti» ci sono per tutti
   try { const raw = localStorage.getItem("mp_profilo"); if (raw !== _funzCache.raw) { let f = null; try { f = (JSON.parse(raw || "{}") || {}).funzioni || null; } catch (e) {} _funzCache = { raw, f }; }
-    const f = _funzCache.f; return !f || f[nome] !== false; } catch (e) { return true; } }
+    const f = _funzCache.f;
+    if (FUNZIONI_SPENTE_DI_BASE.includes(nome)) return !!(f && f[nome] === true) && f.allenamenti !== false;
+    return !f || f[nome] !== false; } catch (e) { return !FUNZIONI_SPENTE_DI_BASE.includes(nome); } }
 function funzioneSpenta(nome) {   // chi la chiede (con Detta o un collegamento) sa dove accenderla
   const f = FUNZIONI_APP.find(x => x[0] === nome);
   avviso(`${f ? f[2] : "Questa funzione"}: funzione spenta. La accendi in Profilo → Funzionalità dell'app`);
@@ -2487,13 +2491,13 @@ function spesaInBreve() {
   } catch (e) { return ""; }
 }
 // ---- Profilo → «Funzionalità dell'app»: accendere o spegnere ricette, lista della spesa, allenamenti (si salva subito) ----
-function funzioniInBreve() { const on = FUNZIONI_APP.filter(([k]) => funzioneAttiva(k)).map(([k]) => k); return on.length ? "accese: " + on.join(", ") : "solo registrare i pasti"; }
+function funzioniInBreve() { const on = FUNZIONI_APP.filter(([k]) => funzioneAttiva(k)).map(([k]) => k === "orariAllen" ? "orari allenamento" : k); return on.length ? "accese: " + on.join(", ") : "solo registrare i pasti"; }
 function apriFunzioni() {
   editCtx = null; liberoCtx = null;
   openModal(`<button class="btn-link modal-indietro" data-funz-indietro>‹ Profilo</button>
     <h3 class="modal-title">🧩 Funzionalità dell'app</h3>
     <p class="hint">Registrare i pasti, «Compila i pasti», i consigli furbi, la Settimana e l'Andamento ci sono sempre. Il resto lo accendi o lo spegni qui.</p>
-    <div class="funz-lista">${FUNZIONI_APP.map(([k, ico, tit, sotto]) => `<div class="pers-funz"><div><b><i>${ico}</i>${tit}</b><small>${sotto}</small></div><button class="levetta${funzioneAttiva(k) ? " on" : ""}" role="switch" aria-checked="${funzioneAttiva(k)}" aria-label="${esc(tit)}" data-funz="${k}|${funzioneAttiva(k) ? "no" : "si"}"><i></i></button></div>`).join("")}</div>
+    <div class="funz-lista">${FUNZIONI_APP.filter(([k]) => k !== "orariAllen" || funzioneAttiva("allenamenti")).map(([k, ico, tit, sotto]) => `<div class="pers-funz"><div><b><i>${ico}</i>${tit}</b><small>${sotto}</small></div><button class="levetta${funzioneAttiva(k) ? " on" : ""}" role="switch" aria-checked="${funzioneAttiva(k)}" aria-label="${esc(tit)}" data-funz="${k}|${funzioneAttiva(k) ? "no" : "si"}"><i></i></button></div>`).join("")}</div>
     ${funzioneAttiva("allenamenti") ? `<button class="btn-link" data-funz-sport>🏋️ Scegli i tuoi sport e la settimana tipo ›</button>` : ""}`);
 }
 document.addEventListener("click", (e) => {
@@ -2545,8 +2549,8 @@ function orariSportHTML(pf) {
   const art = { colazione: "la colazione", mattina: "lo spuntino", pranzo: "il pranzo", spuntino: "la merenda", cena: "la cena", sera: "lo spuntino dopo cena" };
   const oraDi = (sp) => typeof sp.ora === "number" ? sp.ora : typeof pf.allenOra === "number" ? pf.allenOra : null;
   const riga = (sp) => { const h = oraDi(sp); let t = "";
-    if (h !== null) { const pre = spuntinoPreDa(scelti, o, h), dopo = scelti.find(p => o[p] >= h);
-      t = `${pre ? `Prima ${art[pre]} (pre-workout, più leggera)` : "Nessuno spuntino subito prima"}, ${dopo && dopo !== pre ? `dopo ${art[dopo]}.` : "dopo non ci sono altri pasti."}`; }
+    if (h !== null) { const durante = !spuntinoPreDa(scelti, o, h) && spuntinoDurante(scelti, o, h), pre = spuntinoPreDa(scelti, o, h) || durante, dopo = scelti.find(p => o[p] >= h && p !== durante);   // lo spuntino che cade durante l'allenamento è quello di prima (da anticipare)
+      t = `${pre ? `Prima ${art[pre]} (${durante ? "da anticipare, " : ""}con pochi grassi)` : "Nessuno spuntino subito prima"}, ${dopo && dopo !== pre ? `dopo ${art[dopo]}.` : "dopo non ci sono altri pasti."}`; }
     return `<div class="pf-ora-sport"><span>${sp.icona} ${esc(sp.nome)}</span>${oraStepHTML("profilo", sp.id, h)}${t ? `<small>${t}</small>` : ""}</div>`; };
   const qualcuno = sport.some(sp => oraDi(sp) !== null);
   return `<label class="wiz-l">A che ora ti alleni, di solito</label>
@@ -2703,7 +2707,7 @@ function apriProfilo(scheda) {
     <h4>I tuoi orari</h4>
     <p class="campo-nota">Servono a capire quale pasto è il prossimo e quando un pasto è passato (si spunta da solo).</p>
     ${(() => { const o = orariPasti(), hh = (h) => fmtOra(h).padStart(5, "0");
-      return `<div class="bmr-griglia">${[["colazione", "Colazione"], ["mattina", "Spuntino"], ["pranzo", "Pranzo"], ["spuntino", funzioneAttiva("allenamenti") ? "Merenda / pre-workout" : "Merenda"], ["cena", "Cena"]].concat((pf.pasti || []).includes("sera") ? [["sera", esc(NomePasto("sera"))]] : []).map(([k, l]) =>
+      return `<div class="bmr-griglia">${[["colazione", "Colazione"], ["mattina", "Spuntino"], ["pranzo", "Pranzo"], ["spuntino", "Merenda"], ["cena", "Cena"]].concat((pf.pasti || []).includes("sera") ? [["sera", esc(NomePasto("sera"))]] : []).map(([k, l]) =>
         `<label class="et-campo"><span>${l}</span><input class="qta-input" type="time" step="900" data-orario="${k}" value="${hh(o[k])}"></label>`).join("")}</div>`; })()}
     </div>
     <div ${sk("app")}>

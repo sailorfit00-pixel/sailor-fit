@@ -23,7 +23,7 @@ const ORDINE_TEMPO = ["colazione", "mattina", "pranzo", "spuntino", "cena", "ser
 const ORDINE_BASE = ORDINE_TEMPO.filter(p => p !== "sera");   // i cinque pasti di sempre (chi non ha scelto niente)
 const QUOTA_PASTO = { colazione: 0.22, mattina: 0.08, pranzo: 0.30, spuntino: 0.12, cena: 0.28, sera: 0.07 };
 const ICONA_PASTO = { colazione: "☕", mattina: "🍎", pranzo: "🍽️", spuntino: "🍌", cena: "🌙", sera: "🌛" };
-const NOME_PASTO = { colazione: "colazione", mattina: "spuntino", pranzo: "pranzo", spuntino: "pre-workout", cena: "cena", sera: "spuntino serale" };
+const NOME_PASTO = { colazione: "colazione", mattina: "spuntino", pranzo: "pranzo", spuntino: "merenda", cena: "cena", sera: "spuntino serale" };
 const nomeSera = () => { const n = typeof leggiProfilo === "function" && String(leggiProfilo().nomeSera || "").trim(); return n ? n.charAt(0).toLowerCase() + n.slice(1) : NOME_PASTO.sera; };
 // gli spuntini (mattina, pomeriggio, dopo cena): ricette e quantità da spuntino
 const eSpuntino = (p) => p === "mattina" || p === "spuntino" || p === "sera";
@@ -31,8 +31,9 @@ const eSpuntino = (p) => p === "mattina" || p === "spuntino" || p === "sera";
 const NON_SERA = /uov|albume|tonno|bresaola|prosciutto|tacchino|pollo|salmone|sgombro|ceci|lenticch|fagiol|edamame|hummus|crackers|taralli|chips|feta|formaggio|pomodor|carot|cetriol|olive|caff|proteine vegetali|proteine in polvere|maltodestrine|gel energetico/i;
 const adattoSera = (nomi) => !NON_SERA.test([].concat(nomi).join("|"));
 const pastoRicetta = (p) => p === "mattina" || p === "sera" ? "spuntino" : p;   // le ricette della mattina e del dopo cena sono gli spuntini
-// Il pomeriggio è "pre-workout" nei giorni di sport e "merenda" nei giorni di riposo (se si passa la data)
-const nomePasto = (p, data) => p === "sera" ? nomeSera() : p === "spuntino" && (data ? !preSera(data) : !funzioneAttiva("allenamenti")) ? "merenda" : p === "mattina" && data && preMattina(data) ? "pre-workout" : (NOME_PASTO[p] || p);   // «merenda»: non si confonde con lo spuntino della mattina
+// I nomi dei pasti sono sempre gli stessi (04/12: niente più «pre-workout» come nome): spuntino la mattina, merenda il pomeriggio.
+// Le regole per prima e dopo l'allenamento valgono lo stesso (preWorkout/postWorkout), qualunque sia il nome.
+const nomePasto = (p, data) => p === "sera" ? nomeSera() : (NOME_PASTO[p] || p);   // «merenda»: non si confonde con lo spuntino della mattina
 const NomePasto = (p, data) => { const n = nomePasto(p, data); return n.charAt(0).toUpperCase() + n.slice(1); };
 // giorno con sport: lo spuntino del pomeriggio è il pre-workout
 const conSport = (data) => funzioneAttiva("allenamenti") && sportDelTipo(giornoDiario(data).tipo).some(id => id !== "camminata");   // allenamenti spenti: mai pre-workout né post-workout   // una semplice camminata non cambia i pasti (niente pre-workout)
@@ -91,15 +92,47 @@ function pastiPre(data) {
   const s = sessioniAllen(data);
   if (s === null) return [orarioAllen(data) === "sera" ? "spuntino" : "mattina"];   // senza orari: la regola di sempre
   const m = momentiGiorno(data), o = orariPasti();
-  return [...new Set(s.map(x => spuntinoPreDa(m, o, x.h)).filter(Boolean))];
+  return [...new Set(s.map(x => spuntinoPreDa(m, o, x.h) || spuntinoDurante(m, o, x.h)).filter(Boolean))];
 }
 function pastiPost(data) {
   if (!conSport(data)) return [];
   const s = sessioniAllen(data);
   if (s === null) return [orarioAllen(data) === "sera" ? "cena" : "pranzo"];
   const m = momentiGiorno(data), o = orariPasti(), pre = pastiPre(data);
-  return [...new Set(s.map(x => m.find(p => o[p] >= x.h)).filter(p => p && !pre.includes(p)))];   // un pasto che è già il «prima» dell'allenamento dopo resta leggero
+  return [...new Set(s.map(x => m.find(p => o[p] >= x.h && !(p === spuntinoDurante(m, o, x.h) && pre.includes(p)))).filter(p => p && !pre.includes(p)))];   // un pasto che è già il «prima» dell'allenamento dopo resta leggero
 }
+// «Consigli sugli orari dell'allenamento» (funzione facoltativa, Profilo → Funzionalità dell'app): i nomi dei pasti restano sempre
+// quelli (spuntino, merenda) e ogni pasto vicino all'allenamento ha sotto il suo consiglio, in base a quante ore mancano.
+// Uno spuntino che cade all'inizio dell'allenamento (dall'ora d'inizio a mezz'ora dopo) è quello di prima: il consiglio dice «Alle …».
+// (Più tardi no: con l'allenamento alle 15 la merenda delle 16 arriva a fine allenamento ed è il recupero.)
+// Servono gli orari degli allenamenti (in Oggi o abituali nel Profilo): senza nessun orario niente consigli.
+function consigliOrari() { return typeof funzioneAttiva === "function" && funzioneAttiva("orariAllen"); }
+const ANTICIPO_SPUNTINO_ORE = 1;   // lo spuntino che cade all'inizio dell'allenamento: da mangiare un'ora prima di cominciare
+const DURANTE_ORE = 0.5;           // fin quando, dopo l'inizio, uno spuntino «cade durante» l'allenamento
+// (vale per tutti, anche senza la funzione: è il calcolo dei pasti; i consigli scritti sotto i pasti invece solo con la funzione accesa)
+function spuntinoDurante(pasti, orari, h) {
+  return pasti.find(p => (p === "mattina" || p === "spuntino") && orari[p] >= h && orari[p] <= h + DURANTE_ORE) || null;
+}
+const oraBreve = (h) => h % 1 ? fmtOra(h) : String(h);   // «alle 16», «alle 16:30»
+const PASTI_FEMMINILI = ["colazione", "spuntino", "cena"];   // la colazione, la merenda, la cena (lo spuntino della mattina e il pranzo: maschili)
+// il consiglio sotto un pasto: { tipo: "pre" | "post", testo } oppure null. Frasi corte: devono stare in una riga anche su un telefono piccolo
+function consiglioOrario(data, p) {
+  if (!consigliOrari() || !conSport(data)) return null;
+  const s = sessioniAllen(data); if (!s || !s.length) return null;
+  const m = momentiGiorno(data), o = orariPasti(), t = o[p], pre = pastiPre(data);
+  const agg = (ms, fs) => PASTI_FEMMINILI.includes(p) ? fs : ms;
+  const dur = s.find(x => spuntinoDurante(m, o, x.h) === p && pre.includes(p));
+  if (dur) return { tipo: "pre", testo: `⚡ Alle ${oraBreve(Math.max(0, dur.h - ANTICIPO_SPUNTINO_ORE))} · pochi grassi` };
+  const dopo = s.find(x => x.h > t), ore = dopo ? dopo.h - t : 99;
+  if (postWorkout(data, p)) return { tipo: "post", testo: ore <= 3 ? "💪 Recupero leggero" : "💪 Proteine e carboidrati" };
+  if (pre.includes(p)) return { tipo: "pre", testo: p === "colazione" ? "⚡ Leggera e digeribile" : "⚡ Pochi grassi" };
+  if (ore <= 3 && !eSpuntino(p)) return { tipo: "pre", testo: `⚡ ${agg("Leggero", "Leggera")}: dopo ti alleni` };
+  return null;
+}
+// «prima» in giallo, «dopo» nel colore dell'app; con l'app gialla o pesca il «prima» è azzurro (due gialli non si distinguono)
+const consiglioOrarioHTML = (data, p) => { const c = consiglioOrario(data, p); if (!c) return "";
+  const alt = c.tipo === "pre" && ["giallo", "pesca"].includes((typeof leggiProfilo === "function" && leggiProfilo().colore) || "");
+  return `<span class="pr-consiglio ${c.tipo}${alt ? " alt" : ""}">${esc(c.testo)}</span>`; };
 // compatibilità: il primo pre-workout del giorno
 const slotPre = (data) => pastiPre(data)[0] || null;
 const preSera = (data) => pastiPre(data).includes("spuntino");      // il pre-workout è lo spuntino del pomeriggio
@@ -2326,7 +2359,7 @@ function renderOggi() {
       return `<div class="pasto-gruppo ${data >= oggiISO() && !pastoPassato(data, momento) ? "auto" : ""}${pastoPassato(data, momento) ? " passato" : ""}" data-momento="${momento}">
         <button class="pasto-riga fatto" data-oggi-momento="${momento}">
         <span class="pr-icona">${ICONA_PASTO[momento]}</span>
-        <span class="pr-testo"><small>${etichettaMomento(data, momento)}</small><b class="pr-nomi">${esc(nomi)}</b></span>
+        <span class="pr-testo"><small>${etichettaMomento(data, momento)}</small><b class="pr-nomi">${esc(nomi)}</b>${consiglioOrarioHTML(data, momento)}</span>
         <span class="pr-kcal">${Math.round(kcal)}<small> kcal</small></span><span class="pr-check${toccabile ? " tocca" : ""}" ${attrCheck}><svg viewBox="0 0 22 22" aria-hidden="true"><path d="M6.2 11.4l3.3 3.3 6.3-6.9" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/></svg></span></button>
       </div>`;
     }
@@ -2334,7 +2367,7 @@ function renderOggi() {
     const quota = next ? targetPastoDiario(data, momento).kcal : null;
     return `<button class="pasto-riga vuoto ${next ? "prossimo" : ""}" data-oggi-scrivi="${momento}" data-momento="${momento}">
         <span class="pr-icona">${ICONA_PASTO[momento]}</span>
-        <span class="pr-testo"><small>${etichettaMomento(data, momento)}</small><b>${next ? "Cosa mangi?" : "＋"}</b></span>
+        <span class="pr-testo"><small>${etichettaMomento(data, momento)}</small><b>${next ? "Cosa mangi?" : "＋"}</b>${consiglioOrarioHTML(data, momento)}</span>
         <span class="pr-kcal">${next ? `~${quota}<small> kcal</small>` : ""}</span></button>`;
   }).join("");
 
