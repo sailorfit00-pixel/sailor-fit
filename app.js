@@ -1209,7 +1209,7 @@ function repartoDi(nome) {
     ["Bevande", /^(acqua|coca cola|fanta|succo|limonata|birra|vino|prosecco|gin$|vodka|rum$|tonica|bevanda isotonica|energy)/],
     ["Pane, pasta e cereali", /^farina|noodles|^pasta|ramen|fogli di riso|ravioli|tagliatelle|gnocchi|tortellini|biscotti secchi|^pane|^pancarr/],
     ["Carne e pesce", /bresaola|tacchino|pollo|manzo|vitello|maiale|salmone|tonno|gamber|merluzzo|sgombro|prosciutto|dentice|spigola|branzino|orata|sogliola|totani|scampi|mazzancolle|aragosta|ostriche|polpo|calamari|cozze|vongole|trota|nasello|pesce|baccal|stoccafisso|aringa|guanciale|salame|salsiccia|speck|trippa|coniglio|agnello|anatra|cavallo|wurstel|mortadella|pancetta|sardine|alici|seppie|platessa|surimi|strutto/],
-    ["Latticini e uova", /uov|albume|tuorlo|skyr|yogurt|ricotta|fiocchi di latte|feta|parmigiano|\bgrana\b|pecorino|formaggio|^latte(?! di cocco)|bevanda (di|al)|mozzarella|crescenza|asiago|fontina|provol|scamorz|stracchino|burrata|mascarpone|panna|burro|kefir|gorgonzola|caciotta|taleggio|emmental|quark|brie|camembert|cheddar|gouda|edam\b|groviera|gruy|leerdammer|philadelphia|spalmabile|caciocavallo|quartirolo|robiola|primo sale|montasio|halloumi|tomino|squacquerone|casatella|fontal|raclette|\btoma\b|bel paese|castelmagno|bitto|maasdam|paneer|labneh|cottage|cagliata|latticin|budino|gelato|ghiacciolo|margarina|besciamella/],
+    ["Latticini e uova", /uov|albume|tuorlo|skyr|yogurt|yoghurt|hi ?pro\b|hipro|danone|activia|danacol|oikos|fage\b|m[uü]ller|yomo|vipiteno|zymil|kefir|ricotta|fiocchi di latte|feta|parmigiano|\bgrana\b|pecorino|formaggio|^latte(?! di cocco)|bevanda (di|al)|mozzarella|crescenza|asiago|fontina|provol|scamorz|stracchino|burrata|mascarpone|panna|burro|kefir|gorgonzola|caciotta|taleggio|emmental|quark|brie|camembert|cheddar|gouda|edam\b|groviera|gruy|leerdammer|philadelphia|spalmabile|caciocavallo|quartirolo|robiola|primo sale|montasio|halloumi|tomino|squacquerone|casatella|fontal|raclette|\btoma\b|bel paese|castelmagno|bitto|maasdam|paneer|labneh|cottage|cagliata|latticin|budino|gelato|ghiacciolo|margarina|besciamella/],
     ["Legumi e scatolame", /burger vegetale|falafel|ceci|cicerchie|lupini|fagioli|lenticchie|edamame|tofu|tempeh|seitan|\bmais\b|olive|passata|latte di cocco|kimchi|piselli|fave\b|concentrato di pomodoro|latte di cocco|soia texturizzata|alghe|nori|wakame|miso|shirataki/],
     ["Pane, pasta e cereali", /pane|pasta|riso|quinoa|couscous|noodles|avena|gallett|crackers|granola|tortilla|farro|bulgur|orzo|piadina|fette biscottate|polenta|miglio|grano saraceno|muesli|cornflakes|pancarr|grissini|taralli|focaccia|pita|naan|wrap|udon|spaghetti|tortellini|amaranto|pavesini|popcorn|spaghetti di soia/],
     ["Salse e spezie", /guacamole|olio|salsa|teriyaki|pesto|tahina|hummus|curry|cannella|\bsale\b|curcuma|cumino|origano|rosmarino|salvia|\btimo|alloro|zafferano|garam|peperoncino|paprika|spezie|cardamomo|chiodi di garofano|sumac|za'atar|harissa|capperi|tamari|erbe aromatiche|dado|coriandolo|erba cipollina|aceto|senape|maionese|ketchup|wasabi|zenzero|prezzemolo|basilico/],
@@ -1221,6 +1221,7 @@ function repartoDi(nome) {
   // nessuna regola per nome (alimenti nuovi o rari): si decide dai valori nutrizionali, così nessuna voce resta senza reparto
   const a = (window.ALIMENTI || {})[nome];
   if (a) {
+    if (a[0] < 60 && a[1] >= 4) return "Latticini e uova";   // poche calorie ma tante proteine (yogurt proteici, bevande al latte): non è frutta né verdura
     if (a[0] < 60) return "Frutta e verdura";
     if (a[1] >= 15 && a[2] < 8) return /latte|yogurt|formagg/.test(n) ? "Latticini e uova" : "Carne e pesce";
     if (a[3] >= 35) return "Frutta secca";
@@ -1254,7 +1255,7 @@ function segnaInCasa(nome, si, grammi) {
 // Quanto ne hai in casa: alla spesa si assume una confezione tipica (in grammi, per il riso e la pasta da crudo);
 // ogni volta che lo scrivi nel diario si sottrae. Quando è quasi finito torna da solo in lista; se non lo usi, comunque dopo qualche giorno.
 const PACCO_TIPICO = [
-  [/^albume/i, 500], [/^uova/i, 330], [/^latte(?! di cocco)|^bevanda di (avena|soia|riso|mandorla)/i, 1000], [/^skyr/i, 450], [/^yogurt/i, 250], [/^fiocchi di latte/i, 200], [/^ricotta/i, 250], [/^mozzarella|^burrata/i, 125], [/^scamorza|^feta/i, 200],
+  [/^albume/i, 500], [/^uova/i, 330], [/^latte(?! di cocco)|^bevanda di (avena|soia|riso|mandorla)/i, 1000], [/^skyr/i, 450], [/hi ?pro\b|hipro/i, 160], [/^yogurt/i, 250], [/^fiocchi di latte/i, 200], [/^ricotta/i, 250], [/^mozzarella|^burrata/i, 125], [/^scamorza|^feta/i, 200],
   [/^petto di pollo|^coscia/i, 500], [/^fesa di tacchino|^bresaola|^prosciutto/i, 150], [/^tofu|^seitan|^tempeh/i, 200], [/^proteine in polvere/i, 900],
   [/^riso|^pasta|^couscous|^quinoa|^farro|^noodles|^orzo|^bulgur|^miglio/i, 500], [/^fiocchi d'avena|^farina|^granola|^muesli/i, 500], [/^pane|^piadina|^tortilla|^crackers|^gallette/i, 300],
   [/^olio|^aceto|^salsa di soia/i, 500], [/^parmigiano|^grana|^pecorino/i, 200], [/^mandorle|^noci|^nocciole|^anacardi|^pistacchi|^arachidi|^semi|^burro d'arachidi|^burro di mandorle/i, 200],
@@ -1305,7 +1306,16 @@ function correggiScorteGonfiate() {
 }
 function scadiPresi() {
   correggiScorteGonfiate();
-  return leggiPresi();   // le voci spuntate restano finché tocchi «🧹 Nuova spesa»: niente più ritorni automatici
+  // le voci spuntate restano finché tocchi «🧹 Nuova spesa», TRANNE quelle finite (v565): comprate 5 banane e mangiate tutte → tornano da comprare.
+  // Vale solo per i cibi con una scorta in grammi (detersivo, carta… restano spuntati). Le voci aggiunte a mano, finite, escono dalla lista:
+  // se le mangi di solito tornano comunque dalle abitudini. La quantità scelta per quella spesa non vale più.
+  const presi = leggiPresi(), finiti = [...presi].filter(n => finito(n));
+  if (finiti.length) {
+    finiti.forEach(n => presi.delete(n)); salvaPresi(presi);
+    const extra = leggiExtraSpesa(), extra2 = extra.filter(x => !finiti.includes(x)); if (extra2.length !== extra.length) salvaExtraSpesa(extra2);
+    const q = leggiQtaSpesa(); let qc = false; Object.keys(q).forEach(k => { if (finiti.some(x => x.toLowerCase() === k.toLowerCase())) { delete q[k]; qc = true; } }); if (qc) salvaQtaSpesa(q);
+  }
+  return presi;
 }
 function scadiPresiVecchio() {
   const presi = leggiPresi(); if (!presi.size) return presi;
