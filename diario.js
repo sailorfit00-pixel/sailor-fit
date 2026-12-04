@@ -119,6 +119,20 @@ function spuntinoDurante(pasti, orari, h) {   // lo spuntino all'inizio dell'all
   const pasto = pasti.filter(p => !eSpuntino(p) && orari[p] < h).sort((a, b) => orari[b] - orari[a])[0];   // l'ultimo pasto (colazione, pranzo, cena) prima dell'allenamento
   return !pasto || h - ANTICIPO_SPUNTINO_ORE - orari[pasto] >= DISTANZA_PASTO_ORE ? sp : null;
 }
+// lo spuntino di recupero dopo l'allenamento: mezz'ora dopo la fine (inizio + durata dello sport, dal Profilo o scelta quel giorno),
+// arrotondato alla mezz'ora, ma almeno 2 ore prima del pasto principale dopo (la cena). Se non ci sta: null («Appena finisci»).
+const RECUPERO_DOPO_ORE = 0.5, PRIMA_DELLA_CENA_ORE = 2, MIN_PER_KM = 6;
+function fineAllenamento(data, sess) {
+  const pf = typeof leggiProfilo === "function" ? leggiProfilo() : {}, dur = typeof durateDelTipo === "function" ? durateDelTipo(giornoDiario(data).tipo) : {};
+  const minuti = Math.max(...sess.ids.map(id => { const sp = (pf.sport || []).find(x => x.id === id) || {};
+    const v = typeof durataSport === "function" ? durataSport(sp, dur[id]) : (sp.min || 60); return sp.perKm ? v * MIN_PER_KM : v; }));
+  return sess.fine + minuti / 60;
+}
+function oraSpuntinoDopo(data, sess, m, o) {
+  const fine = fineAllenamento(data, sess), h = Math.ceil((fine + RECUPERO_DOPO_ORE) * 2 - 0.001) / 2;
+  const cena = m.filter(p => !eSpuntino(p) && o[p] > sess.h).sort((a, b) => o[a] - o[b])[0];
+  return cena && h > o[cena] - PRIMA_DELLA_CENA_ORE ? null : h;
+}
 const oraBreve = (h) => h % 1 ? fmtOra(h) : String(h);   // «alle 16», «alle 16:30»
 const PASTI_FEMMINILI = ["colazione", "spuntino", "cena"];   // la colazione, la merenda, la cena (lo spuntino della mattina e il pranzo: maschili)
 // il consiglio sotto un pasto: { tipo: "pre" | "post", testo } oppure null. Frasi corte: devono stare in una riga anche su un telefono piccolo
@@ -130,7 +144,11 @@ function consiglioOrario(data, p) {
   const dur = s.find(x => spuntinoDurante(m, o, x.h) === p && pre.includes(p));
   if (dur) return { tipo: "pre", testo: `⚡ Alle ${oraBreve(Math.max(0, dur.h - ANTICIPO_SPUNTINO_ORE))} · pochi grassi` };
   const dopo = s.find(x => x.h > t), ore = dopo ? dopo.h - t : 99;
-  if (postWorkout(data, p) && s.some(x => spuntinoInizio(m, o, x.h) === p)) return { tipo: "post", testo: "💪 Dopo l'allenamento" };   // cadeva durante, troppo vicino al pasto prima per anticiparlo
+  const durante = s.find(x => spuntinoInizio(m, o, x.h) === p);
+  if (postWorkout(data, p) && durante) {   // cadeva durante, troppo vicino al pasto prima per anticiparlo: si mangia dopo, a un'ora precisa
+    const h = oraSpuntinoDopo(data, durante, m, o);
+    return { tipo: "post", testo: h === null ? "💪 Appena finisci" : `💪 Alle ${oraBreve(h)} · recupero` };
+  }
   if (postWorkout(data, p)) return { tipo: "post", testo: ore <= 3 ? "💪 Recupero leggero" : "💪 Proteine e carboidrati" };
   if (pre.includes(p)) return { tipo: "pre", testo: p === "colazione" ? "⚡ Leggera e digeribile" : "⚡ Pochi grassi" };
   if (ore <= 3 && !eSpuntino(p)) return { tipo: "pre", testo: `⚡ ${agg("Leggero", "Leggera")}: dopo ti alleni` };
