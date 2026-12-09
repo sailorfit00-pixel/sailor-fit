@@ -1585,9 +1585,9 @@ function salvaPiattoComeRicetta(c, nomeScritto) {
 }
 // A pezzi solo se i pezzi «tornano»: interi o mezzi per quelli grandi (½ banana, 1½ mele), interi per quelli piccoli (mandorle, gallette).
 // Altrimenti si scrive in grammi, che possono essere qualsiasi («165 g di banana»): niente «1,4 banane»
-function pezziPuliti(nome, conta) {
+function pezziPuliti(nome, conta, scelti = false) {   // scelti: li stai contando tu a pezzi (12 mandorle): il numero resta anche oltre 10
   const pz = (window.PESO_PZ || {})[nome] || 0, m = pz >= 30 ? 2 : 1;
-  if (pz && pz < 5 && conta > 10.02) return false;   // pezzi piccolissimi (mandorle, nocciole, pistacchi…): oltre 10 si contano in grammi («30 g», non «25 mandorle»)
+  if (pz && pz < 5 && conta > 10.02 && !scelti) return false;   // pezzi piccolissimi (mandorle, nocciole, pistacchi…): oltre 10 si contano in grammi («30 g», non «25 mandorle»)
   return conta >= (m === 2 ? 0.5 : 1) - 0.02 && Math.abs(conta * m - Math.round(conta * m)) < 0.04;
 }
 // nei nomi dei pasti alcuni alimenti dal nome lungo si accorciano (il nome completo resta nella riga dell'ingrediente)
@@ -1596,7 +1596,7 @@ function nomeAutomatico(items) {
   const n = items.map(x => { // tutti gli ingredienti, uno per uno; quelli a pezzi con la quantità davanti ("1 mela")
     const nome = NOMI_BREVI[x.nome] && (!x.cercato || x.cercato === x.nome) ? NOMI_BREVI[x.nome] : (x.cercato || x.nome).toLowerCase();
     const u = x.qta ? unitaDi({ nome: x.nome, unita: x.unita }) : "g", gu = u === "pz" ? grammiPerUnita(x.nome, u) : 0;
-    return gu && pezziPuliti(x.nome, x.qta / gu) ? nomeConNumero(x.nome, x.qta / gu) : nome; // 1 → "uovo"; più di uno → "2 uova"; pezzi che non tornano: solo il nome
+    return gu && pezziPuliti(x.nome, x.qta / gu, x.unita === "pz") ? nomeConNumero(x.nome, x.qta / gu) : nome; // 1 → "uovo"; più di uno → "2 uova"; pezzi che non tornano: solo il nome
   });
   if (!n.length) return "Pasto libero";
   const s = n.join(", ");

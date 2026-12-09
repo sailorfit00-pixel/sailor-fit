@@ -445,7 +445,7 @@ function leggiRigaIngrediente(riga) {
   const trovati = typeof cercaAlimenti === "function" ? cercaAlimenti(t) : [];
   const nome = trovati[0] || "";
   if (qta === null) { qta = 1; unita = unita || "q.b."; }            // "sale" -> q.b.
-  if (!unita) unita = (((window.pzPredefinito && window.pzPredefinito(nome)) || (window.PESO_PZ || {})[nome] >= 15) && qta <= 12) ? "pz" : (UNITA_LIQUIDI.test(nome) || /^acqua\b/i.test(nome)) ? "ml" : "g"; // "2 uova" -> pz
+  if (!unita) unita = (((window.pzPredefinito && window.pzPredefinito(nome)) || (window.PESO_PZ || {})[nome] >= 15) && (qta <= 12 || ((window.PESO_PZ || {})[nome] < 5 && qta <= 60))) ? "pz" : (UNITA_LIQUIDI.test(nome) || /^acqua\b/i.test(nome)) ? "ml" : "g"; // "2 uova" -> pz; pezzi piccolissimi fino a 60: «25 mandorle» sono 25 mandorle, non 25 g
   const out = { nome, cercato: t, qta: Math.round(qta * 100) / 100, unita };
   const alt = altTesti.length ? alternativeDaTesto(altTesti, t, nome) : [];
   if (alt.length) out.alt = alt;

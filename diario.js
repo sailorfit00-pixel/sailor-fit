@@ -418,7 +418,7 @@ function rinominaLibero(p, prima) {
       }
     } else { delete p.ricetta; delete p.nPezzi; }   // ricetta che non esiste più: piatto di ingredienti singoli
   }
-  p.nome = "✍️ " + nomeAutomatico((p.ingredienti || []).map(i => ({ nome: i.nome, cercato: i.cercato, qta: grammiIng(i) || i.qta })));
+  p.nome = "✍️ " + nomeAutomatico((p.ingredienti || []).map(i => ({ nome: i.nome, cercato: i.cercato, qta: grammiIng(i) || i.qta, unita: i.unita === "g" && i.vis ? i.vis : i.unita })));   // contati a pezzi (vis): il nome resta «12 mandorle», non solo «mandorle»
   aggiornaMacro(p);
 }
 // fonde i piatti liberi di un momento in uno solo, sulla giornata già caricata; vero se ha cambiato qualcosa
