@@ -1019,7 +1019,7 @@ function ricetteConsigliate(data, pasto, n = 3, escludiIdx = null) {
       let p = punteggioPasto(ps.tot, T);
       if (giaMangiate.has(r.nome)) p += 1;
       if ((r._orig || r).ingredienti.some(i => TONNO_SCATOLA.test(i.nome))) p += [0.15, 0.5, 4][Math.min(2, tonnoUltimi7(data))];   // tonno in scatola: al massimo 2 volte a settimana (mercurio) e meglio la varietà: un po' penalizzato anche se non l'hai mangiato, molto dopo 2 volte
-      if (r.base && basiOggi.includes(r.base)) p += 0.4; // varietà
+      if (r.base && basiOggi.includes(r.base)) p += (pasto === "pranzo" || pasto === "cena") ? 2 : 0.4; // varietà: a pranzo e a cena non la stessa proteina della giornata (pollo e pollo)
       const esagerata = ps.items.some(fonteEsagerata);   // 333 g di gamberi o 300 g di lenticchie secche in un pasto
       if (esagerata) p += 5;
       return { r, p, tot: ps.tot, nome: ps.nome, esagerata };
@@ -1812,7 +1812,7 @@ function pianificaSettimanaVera(dataRif, soloData, opz = {}) {   // soloData: co
       const scelta = cand.map(x => {
         const o = x.r._orig || x.r, c = rilevaBaseCarbo(o), pr = rilevaBaseProt(o), ing = o.ingredienti.filter(g => g.unita !== "q.b.");
         const uso = usate[x.r.nome] || [];
-        let punti = x.p + uso.length * 0.8 + (uso.some(k => Math.abs(k - i) <= 2) ? 1.8 : 0) + (c && basiC.has(c) ? 0.8 : 0) + (pr && basiP.has(pr) ? 0.6 : 0);
+        let punti = x.p + uso.length * 0.8 + (uso.some(k => Math.abs(k - i) <= 2) ? 1.8 : 0) + (c && basiC.has(c) ? 0.8 : 0) + (pr && basiP.has(pr) ? 2.5 : 0);   // la stessa proteina di un altro pasto della giornata: molto meno probabile
         // lontano dalla quota di questo pasto (es. un pranzo da 630 kcal invece di 460, una cena da 300 invece di 450): meno probabile
         { const q = quotaPasto(d, s) * targetData(d).kcal; if (q > 0) punti += Math.max(0, Math.abs(x.tot.kcal - q) / q - 0.12) * 8; }
         // molto più proteico di quanto serve a questo pasto (chi ha un obiettivo basso di proteine o calorie alte): meno probabile
@@ -1949,7 +1949,7 @@ function mosseProteine(data, p, m, scritto) {
     }); } catch (e) {}
   }
   const giaNelPasto = new Set(scritto ? ingredientiPastoTutti(data, p).map(r => r.nome) : []);   // ciò che c'è già si porta a più grammi (sopra), non si «aggiunge» una seconda volta
-  (FONTI_PROT_PASTO[tipoFontiPasto(data, p)] || []).forEach(([nome0, massimo]) => {
+  senzaProtAltriPasti(FONTI_PROT_PASTO[tipoFontiPasto(data, p)] || [], data, p, (x) => conVersione(x[0])).forEach(([nome0, massimo]) => {   // non la stessa proteina dell'altro pasto principale
     const nome = conVersione(nome0);
     if (!A[nome] || giaNelPasto.has(nome) || (TONNO_SCATOLA.test(nome) && !tonnoOk(data))) return;
     const r = grammiCheCi(nome, need * 100 / A[nome][1], massimo, m); if (!r || r.d.proteine < Math.min(need * 0.5, 8)) return;
@@ -2042,7 +2042,7 @@ function alimentiIdeaHTML(c) {
 function mosseLeggere(data, p, m) {
   const A = window.ALIMENTI || {}, tipo = tipoFontiPasto(data, p);
   const voluti = Math.min(40, Math.max(m.proteine, 25));
-  const magre = (FONTI_PROT_PASTO[tipo] || []).filter(([n]) => A[n] && A[n][3] <= 3 && A[n][2] <= 5 && !/^Proteine .*in polvere/.test(n));
+  const magre = senzaProtAltriPasti((FONTI_PROT_PASTO[tipo] || []).filter(([n]) => A[n] && A[n][3] <= 3 && A[n][2] <= 5 && !/^Proteine .*in polvere/.test(n)), data, p, (x) => x[0]);
   const verdure = VERDURE_CONSIGLI.filter(v => A[v]);
   const out = [];
   magre.forEach(([nome, massimo], i) => {

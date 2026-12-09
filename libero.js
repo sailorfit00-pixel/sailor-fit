@@ -613,6 +613,21 @@ const FAMIGLIE_PROT = [
   ["polvere", ["Proteine in polvere", "Proteine vegetali in polvere"]],
 ];
 const famigliaProt = (n) => (FAMIGLIE_PROT.find(([, v]) => v.includes(n)) || [])[0] || null;
+// Pranzo e cena con proteine diverse: la famiglia della proteina principale (quella che ne dà di più) dell'altro pasto principale della giornata.
+// Se a pranzo hai mangiato pollo, a cena i consigli propongono pesce, uova, legumi… (pollo e tacchino contano insieme)
+const PASTI_PRINCIPALI = new Set(["pranzo", "cena"]);
+function famiglieAltriPasti(data, pasto) {
+  const out = new Set(); if (!PASTI_PRINCIPALI.has(pasto)) return out;
+  try { const A = window.ALIMENTI || {};
+    giornoDiario(data).pasti.forEach(p => { if (p.pasto === pasto || !PASTI_PRINCIPALI.has(p.pasto)) return;
+      let best = null, bestP = 0;
+      (p.ingredienti || []).forEach(i => { const f = famigliaProt(i.nome), a = A[i.nome]; if (!f || !a) return; const pg = a[1] * (grammiIng(i) || 0) / 100; if (pg > bestP) { bestP = pg; best = f; } });
+      if (best && bestP >= 8) out.add(best); });
+  } catch (e) {}
+  return out;
+}
+// le fonti di proteine senza quelle già usate nell'altro pasto principale; se non ne resta nessuna, tutte
+const senzaProtAltriPasti = (nomi, data, pasto, nome = (x) => x) => { const f = famiglieAltriPasti(data, pasto); if (!f.size) return nomi; const r = nomi.filter(x => !f.has(famigliaProt(nome(x)))); return r.length ? r : nomi; };
 const MACRO_ZERO = { kcal: 0, proteine: 0, carboidrati: 0, grassi: 0 };
 
 // Gli ingredienti dei pasti liberi già registrati in questo pasto (nel diario): servono a dare consigli anche su quello che hai già inserito
@@ -882,7 +897,7 @@ function elencoConsigli(c, m) {
   });
   const proteinePasto = m.proteine + (() => { let t = 0; try { giornoDiario(c.data).pasti.forEach((p, k) => { if (p.pasto === c.pasto && !esclusoIdx(escludiDi(c), k)) t += +p.proteine || 0; }); } catch (e) {} return t; })();
   // gli stessi esempi della nota in fondo a Oggi ("Albume 90 g o Skyr 90 g") compaiono anche nel pasto, così le due indicazioni non si contraddicono
-  const protTutte = [...prot, ...JOLLY.proteine.filter(n => !prot.includes(n) && n !== "Petto di pollo" && n !== "Merluzzo").slice(0, 2)];
+  const protTutte = senzaProtAltriPasti([...prot, ...JOLLY.proteine.filter(n => !prot.includes(n) && n !== "Petto di pollo" && n !== "Merluzzo").slice(0, 2)], c.data, c.pasto);   // non la stessa proteina dell'altro pasto principale (pollo a pranzo e a cena)
   // se nel piatto c'è già una fonte di proteine (pollo, yogurt, uova…) non se ne aggiunge un'altra (carne + pesce non si mischiano): si può solo portarla a una quantità diversa o cambiarla
   if (gap.proteine > 5 && !famDentro.size) aggiungi(protTutte, [30, 40, 50, 60, 70, 90, 100, 120, 150, 180, 200], undefined, "prot");
   else if (principale && manca.prot && gap.proteine > 4) aggiungi(protTutte, [50, 70, 90, 100, 120, 150], undefined, "prot", 1);   // nel piatto serve comunque una fonte di proteine
@@ -1542,7 +1557,7 @@ function liberoHTML() {
       ${bloccato || typeof solitiHTML !== "function" ? "" : solitiHTML(c)}
     ` : `${typeof solitiHTML === "function" ? solitiHTML(c) : ""}${c.idee()}`}
     ${c.bozza || bloccato || !funzioneAttiva("ricette") ? "" : `<button class="btn-link link-ricette" data-azione="ricette-da-pasto">📖 Ricette ›</button>`}
-    ${c.bozza ? `<div class="barra-salva">${totBarraHTML(mPasto, T)}<button class="btn block lib-conferma" data-lib="conferma-bozza">✓ Salva pasto</button></div>` : !bloccato && daAggiungere ? `<div class="barra-salva due">${totBarraHTML(mBarra, T)}<button class="btn-sec danger" data-lib="annulla-nuovi">Annulla</button><button class="btn lib-conferma" data-lib="aggiungi-nuovi">✓ Aggiungi</button></div>` : !bloccato && pastoModificato(c) ? `<div class="barra-salva due">${totBarraHTML(mPasto, T)}<button class="btn-sec danger" data-lib="annulla-modifiche">Annulla</button><button class="btn lib-conferma" data-lib="salva-modifiche">✓ Salva</button></div>` : ""}
+    ${c.bozza ? `<div class="barra-salva">${totBarraHTML(mPasto, T)}<button class="btn block lib-conferma" data-lib="conferma-bozza">✓ Salva pasto</button></div>` : !bloccato && daAggiungere ? `<div class="barra-salva due">${totBarraHTML(mBarra, T)}<button class="btn-sec danger" data-lib="annulla-nuovi">Annulla</button><button class="btn lib-conferma" data-lib="aggiungi-nuovi">✓ Aggiungi</button></div>` : !bloccato && pastoModificato(c) ? `<div class="barra-salva due">${totBarraHTML(mPasto, T)}<button class="btn-sec danger" data-lib="annulla-modifiche">Annulla</button><button class="btn lib-conferma" data-lib="salva-modifiche">✓ Salva</button></div>` : !bloccato && c.items.length ? `<div class="barra-salva due ferma">${totBarraHTML(mPasto, T)}<button class="btn-sec danger" disabled>Annulla</button><button class="btn lib-conferma" disabled>✓ Salva</button></div>` : ""}
   `;
 }
 // Nome automatico con le parole che hai scritto (es. "Pollo, zucca, riso")

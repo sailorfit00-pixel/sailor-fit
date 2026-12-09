@@ -1924,6 +1924,8 @@ button.ant-fit.on { border-style: solid; background: rgba(var(--lilla-rgb),.20);
 .barra-salva.due { flex-wrap: wrap; }
 /* il totale del pasto sopra i pulsanti della barra: sempre visibile */
 .barra-salva .barra-tot { flex: 0 0 100%; justify-content: center; margin: 0 0 10px; }
+/* pasto già salvato e non ancora cambiato: la barra c'è già, con i pulsanti spenti (al primo + o − si accendono senza far saltare la schermata) */
+.barra-salva button:disabled { opacity: .35; filter: grayscale(1); cursor: default; pointer-events: none; }
 .barra-tot b { color: var(--lilla); }
 .barra-tot em { font-style: normal; color: var(--muted); font-size: .9em; }
 
