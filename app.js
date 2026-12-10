@@ -514,6 +514,23 @@ function versioneAPezzi(orig, k) {
   Object.assign(v, macroPezzi(orig, k));   // k pezzi = k × 1 pezzo, come nell'elenco ricette
   return v;
 }
+// Piatti scritti «per N porzioni» senza un pezzo (pollo panato per 4, gnocchi per 4, udon per 3…): sono piatti per una persona,
+// quindi diventano ricette da 1 porzione (dosi ÷ N). Restano «a porzioni» solo torte e cose a pezzi o a fette (banana bread 10 fette, 4 pancake).
+// Per cucinarne di più, la scheda della ricetta ha il contatore delle porzioni (solo per leggere le dosi).
+function aUnaPorzione(r) {
+  const n = +r.porzioni || 1;
+  if (n <= 1 || (r.pezzo && r.pezzo !== "porzione") || !Array.isArray(r.ingredienti)) return r;
+  const div = (q, u) => { const v = (+q || 0) / n; return ["g", "ml"].includes(u) ? (v >= 10 ? Math.round(v) : Math.round(v * 10) / 10) : Math.round(v * 100) / 100; };
+  const c = clone(r);
+  c.ingredienti = c.ingredienti.map(i => {
+    const j = Object.assign({}, i);
+    if (j.unita !== "q.b." && j.qta != null) j.qta = div(j.qta, j.unita);
+    if (j.base && j.base.qta != null && j.base.unita !== "q.b.") j.base = Object.assign({}, j.base, { qta: div(j.base.qta, j.base.unita) });   // ingrediente originale di una variante
+    return j;
+  });
+  c.porzioni = 1; delete c.pezzo;
+  return c;
+}
 function derivaPorzioni(r) {
   if (!aPezzi(r)) return r;
   const k = pezziPer(r, (QUOTA_TIPICA[r.pasto] || 0.25) * TIPI_GIORNATA.crossfit.target.kcal);
@@ -1111,7 +1128,7 @@ function caricaRicette() {
   const base = (leggiRicette() || window.RICETTE_ESEMPIO).filter(r => !nascoste.has(r.nome) && !nomiCustom.has(r.nome));
   migraVarianti(base.concat(custom));
   _lattosioRicette = soloLattosio();
-  ricette = base.concat(custom).map(conVarianti).map(senzaLattosio).map(derivaPorzioni);
+  ricette = base.concat(custom).map(aUnaPorzione).map(conVarianti).map(senzaLattosio).map(derivaPorzioni);
   preparaRicette();
 }
 // Per chi è intollerante al lattosio: l'alimento da usare al posto di uno escluso (yogurt greco 0% → yogurt greco 0% senza lattosio,
@@ -1769,14 +1786,16 @@ function ingredienteHTML(i, idx, editable, nomeRic) {
       <span class="ing-qta"><input type="number" class="qta-input" data-idx="${idx}" value="${i.qta}" min="0" step="${step}"><em>${i.unita}</em></span>
     </li>`;
   }
-  return `<li class="${i.base ? "ing-var" : ""}">${i.nome}${nota} — <strong>${i.qta} ${i.unita}</strong>${nomeRic ? varBtnHTML(nomeRic, i, idx) + `<div class="var-lista" id="var-${idx}" hidden></div>` : ""}</li>`;
+  return `<li class="${i.base ? "ing-var" : ""}">${i.nome}${nota} — <strong>${i.unita === "q.b." ? "q.b." : `${["g", "ml"].includes(i.unita) ? String(i.qta).replace(".", ",") : fmtQta(+i.qta)} ${i.unita}`}</strong>${nomeRic ? varBtnHTML(nomeRic, i, idx) + `<div class="var-lista" id="var-${idx}" hidden></div>` : ""}</li>`;
 }
 // Dal dettaglio di una ricetta: la aggiungi al diario con un tocco (al pasto da cui arrivi, o a quello giusto di oggi)
 function bottoneAggiungiRicettaHTML(r) {
   if (typeof aggiungiRicettaAlPasto !== "function" || r.nome === undefined) return "";
-  const c = contestoAgg && !contestoAgg.auto ? contestoAgg : null;
-  const dove = c ? `${nomePasto(c.pasto, c.data || dataDiario)}` : (typeof pastoPerRicetta === "function" ? nomePasto(pastoPerRicetta(r, dataDiario), dataDiario) : "oggi");
-  return `<div class="barra-salva"><button class="btn block" data-agg-ricetta="${esc(r.nome)}" data-agg-chiudi="1">✓ Aggiungi a ${esc(dove)}</button></div>`;   // fisso in fondo al pannello
+  // dal ricettario (Profilo, Detta «ricette»…) la ricetta è da consultare: niente «Aggiungi». Si aggiunge solo arrivando da un pasto (Ricette › dal pasto)
+  if (!contestoAgg || contestoAgg.auto) return "";
+  const c = contestoAgg;
+  const dove = nomePasto(c.pasto || pastoPerRicetta(r, c.data || dataDiario), c.data || dataDiario);
+  return `<div class="barra-salva"><button class="btn block" data-agg-passo="${esc(r.nome)}">✓ Aggiungi a ${esc(dove)}…</button></div>`;   // fisso in fondo al pannello: apre il passo «Quante porzioni?»
 }
 // Le quantità che finiscono nel pasto (su misura per il tuo obiettivo): si modificano nel riepilogo, prima di aggiungere
 let _aggQta = null;
@@ -1786,25 +1805,92 @@ function totaleAggHTML() {
   const giorno = contestoAgg && !contestoAgg.auto ? contestoAgg.data : dataDiario;
   return `<b>${Math.round(t.kcal)}</b> kcal · P ${Math.round(t.proteine)} · C ${Math.round(t.carboidrati)} · G ${Math.round(t.grassi)}${typeof sopraGiornoHTML === "function" ? sopraGiornoHTML(giorno, t.kcal) : ""}`;
 }
-function quantitaPastoHTML(r) {
-  _aggQta = null;
-  if (typeof aggiungiRicettaAlPasto !== "function" || typeof porzioneSuMisura !== "function" || typeof targetPastoDiario !== "function" || typeof pastoPerRicetta !== "function") return "";
-  try {
-    const c = contestoAgg && !contestoAgg.auto ? contestoAgg : { data: dataDiario, pasto: null };
-    const pasto = c.pasto || pastoPerRicetta(r, c.data), ps = porzioneSuMisura(r, targetResiduoPasto(c.data, pasto));
-    _aggQta = { nome: r.nome, items: ps.items.map(x => { let u = typeof unitaDi === "function" ? unitaDi({ nome: x.nome }) : "g";
-      const qta = typeof qtaPezziInteri === "function" ? qtaPezziInteri(x.nome, u, Math.round(x.qta)) : Math.round(x.qta);
-      // a pezzi solo se i pezzi tornano (interi, o mezzi per quelli grandi): niente «5,3 fragole» o «0,1 uova», si scrive in grammi
-      const gu = u === "pz" && typeof grammiPerUnita === "function" ? grammiPerUnita(x.nome, u) : 0;
-      if (gu) { const n = qta / gu, m = gu >= 60 ? 2 : 1; if (n < 0.5 || Math.abs(n * m - Math.round(n * m)) > 0.08) u = typeof UNITA_LIQUIDI !== "undefined" && UNITA_LIQUIDI.test(x.nome) ? "ml" : "g"; }
-      return { nome: x.nome, qta, cercato: x.cercato, u }; }) };
-  } catch (e) { _aggQta = null; return ""; }
-  if (!_aggQta.items.length) return "";
-  return `<h4>Le tue quantità</h4><div class="lib-righe agg-righe" id="agg-lista">${aggListaHTML()}</div><p class="agg-totale" id="agg-totale">${totaleAggHTML()}</p>`;
+// La scheda mostra la ricetta com'è (dosi originali); le porzioni si scelgono dopo, toccando «Aggiungi a …»:
+// passo «Quante porzioni?» con il contatore, e le quantità = ricetta intera ÷ porzioni × quante ne metti
+function ricettaPerPasso(nome) {
+  const c = contestoAgg && !contestoAgg.auto ? contestoAgg : null;
+  return ricette.find(x => x.nome === nome && (!c || !c.pasto || x.pasto === c.pasto)) || ricette.find(x => x.nome === nome);
+}
+function pastoPasso(r) {
+  const c = contestoAgg && !contestoAgg.auto ? contestoAgg : { data: dataDiario, pasto: null };
+  return { data: c.data || dataDiario, pasto: c.pasto || pastoPerRicetta(r, c.data || dataDiario) };
+}
+function aggItemsPer(r, k) {
+  const o = r._orig || r, m = versioneAPezzi(o, k);
+  return m.ingredienti.filter(i => i.unita !== "q.b." && (window.ALIMENTI || {})[i.nome]).map(x => {
+    let u = typeof unitaDi === "function" ? unitaDi({ nome: x.nome }) : "g";
+    const g = Math.round(grammiIng(x)), qta = typeof qtaPezziInteri === "function" ? qtaPezziInteri(x.nome, u, g) : g;
+    // a pezzi solo se i pezzi tornano (interi, o mezzi per quelli grandi): niente «5,3 fragole» o «0,1 uova», si scrive in grammi
+    const gu = u === "pz" && typeof grammiPerUnita === "function" ? grammiPerUnita(x.nome, u) : 0;
+    if (gu) { const n = qta / gu, mm = gu >= 60 ? 2 : 1; if (n < 0.5 || Math.abs(n * mm - Math.round(n * mm)) > 0.08) u = typeof UNITA_LIQUIDI !== "undefined" && UNITA_LIQUIDI.test(x.nome) ? "ml" : "g"; }
+    return { nome: x.nome, qta, u };
+  });
+}
+// il contatore parte dalla quantità che l'app propone per il tuo obiettivo (ricette a pezzi) o da 1 porzione
+function aggPassoInizio(r) {
+  let k = 1;
+  try { if (r._orig) { const ps = porzioneSuMisura(r, targetResiduoPasto(pastoPasso(r).data, pastoPasso(r).pasto)); if (ps.k) k = ps.k; } } catch (e) {}
+  _aggQta = { nome: r.nome, k, items: aggItemsPer(r, k) };
+}
+function aggPassoCambia(delta) {
+  const r = _aggQta && ricettaPerPasso(_aggQta.nome); if (!r) return;
+  const o = r._orig || r, passo = aPezzi(o) ? passoPezzi(o) : 0.5;
+  const k = prossimoPasso(_aggQta.k, delta, passo);
+  if (k === _aggQta.k) return;
+  _aggQta.k = k; _aggQta.items = aggItemsPer(r, k);
+  const b = document.getElementById("agg-pz"); if (b) b.textContent = etichettaPezzi(o, k);
+  aggAggiorna();
+}
+function aggPassoHTML(r) {
+  const o = r._orig || r, { data, pasto } = pastoPasso(r), dove = nomePasto(pasto, data);
+  return `<button class="btn-link modal-indietro" data-agg-passo-torna="${esc(r.nome)}">‹ Ricetta</button>
+    <h3 class="modal-title">${esc(r.nome)}</h3>
+    <h4>Quante porzioni metti a ${esc(dove.toLowerCase())}?</h4>
+    <div class="agg-cont"><span class="pm-contatore pm-cont-grande"><button class="nav-btn" data-agg-pz="-1" aria-label="Meno porzioni">−</button><b id="agg-pz">${esc(String(etichettaPezzi(o, _aggQta.k)))}</b><button class="nav-btn" data-agg-pz="1" aria-label="Più porzioni">＋</button></span></div>
+    <div class="lib-righe agg-righe" id="agg-lista">${aggListaHTML()}</div><p class="agg-totale" id="agg-totale">${totaleAggHTML()}</p>
+    <div class="barra-salva"><button class="btn block" data-agg-ricetta="${esc(r.nome)}" data-agg-chiudi="1">✓ Aggiungi a ${esc(dove)}</button></div>`;
+}
+function apriPassoPorzioni(nome) {
+  const r = ricettaPerPasso(nome); if (!r || typeof aggiungiRicettaAlPasto !== "function") return;
+  aggPassoInizio(r);
+  document.getElementById("modal-content").innerHTML = aggPassoHTML(r);
+  const sh = document.querySelector("#modal .modal-sheet"); if (sh) sh.scrollTop = 0;
 }
 // righe delle quantità (nome · − quantità + · unità · cestino): stesso aspetto del pannello del pasto
 function aggListaHTML() { return _aggQta ? _aggQta.items.map((i, k) => i.tolto ? "" : rigaQuantitaHTML("agg", k, i, i.u)).join("") : ""; }
 function aggAggiorna() { const l = document.getElementById("agg-lista"), t = document.getElementById("agg-totale"); if (l) l.innerHTML = aggListaHTML(); if (t) t.innerHTML = totaleAggHTML(); }
+// Contatore delle dosi nella scheda ricetta (solo da leggere, come in un ricettario: «per 3 porzioni quanto pollo compro?»).
+// Piatti: porzioni (parte da 1). Torte e cose a pezzi: pezzi (parte dalla ricetta intera, es. 10 fette).
+let _dosi = null;   // { nome, k }
+const dosiBase = (r) => r._orig ? (r._orig.porzioni || 1) : 1;
+const dosiK = (r) => _dosi && _dosi.nome === r.nome ? _dosi.k : dosiBase(r);
+const dosiEtichetta = (r, k) => r._orig && r._orig.pezzo && r._orig.pezzo !== "porzione" ? etichettaPezzi(r._orig, k) : `${fmtQta(k)} ${k === 1 ? "porzione" : "porzioni"}`;
+// quantità × f: grammi interi (decimi sotto i 10 g), cucchiai e pezzi a quarti (½ uovo, 1¼ cucchiaio)
+function qtaScalata(q, f, u) {
+  const v = (+q || 0) * f;
+  if (["g", "ml"].includes(u)) return v >= 10 ? Math.round(v) : Math.round(v * 10) / 10;
+  return Math.max(0.25, Math.round(v * 4) / 4);
+}
+function dosiListaHTML(r, k) {
+  if (r._orig) {
+    const o = r._orig, f = k / (o.porzioni || 1);
+    return o.ingredienti.map((i, idx) => { const q = qtaScalata(i.qta, f, i.unita);
+      return `<li class="${i.base ? "ing-var" : ""}">${esc(i.nome)} — <strong>${i.unita === "q.b." ? "q.b." : `${["g", "ml"].includes(i.unita) ? String(q).replace(".", ",") : fmtQta(q)} ${i.unita}`}</strong>${["cucchiaio", "cucchiaino"].includes(i.unita) ? ` <span class="crudo">(${Math.round(grammiIng(i) * f)} g)</span>` : ""}${varBtnHTML(r.nome, i, idx)}<div class="var-lista" id="var-${idx}" hidden></div></li>`; }).join("");
+  }
+  return r.ingredienti.map((i, idx) => ingredienteHTML(k === 1 || i.unita === "q.b." ? i : Object.assign({}, i, { qta: qtaScalata(i.qta, k, i.unita) }), idx, false, !r.adattato ? r.nome : "")).join("");
+}
+function dosiTestaHTML(r) {
+  const k = dosiK(r);
+  return `<div class="r-ing-testa"><h4>Ingredienti</h4><span class="pm-contatore" data-dosi-ric="${esc(r.nome)}"><button class="nav-btn" data-dosi="-1" aria-label="Meno porzioni">−</button><b id="dosi-k">${esc(dosiEtichetta(r, k))}</b><button class="nav-btn" data-dosi="1" aria-label="Più porzioni">＋</button></span></div>`;
+}
+function cambiaDosi(nome, delta) {
+  const r = ricette.find(x => x.nome === nome); if (!r) return;
+  const k = Math.max(1, dosiK(r) + delta);
+  _dosi = { nome, k };
+  const b = document.getElementById("dosi-k"), ul = document.querySelector("#modal-content ul.r-ing");
+  if (b) b.textContent = dosiEtichetta(r, k);
+  if (ul) ul.innerHTML = dosiListaHTML(r, k);
+}
 function ricettaDetailHTML(r, editable) {
   if (!editable && r._orig) {
     const o = r._orig, n = o.porzioni, uno = macroPerPezzo(o);
@@ -1813,9 +1899,8 @@ function ricettaDetailHTML(r, editable) {
     <div class="r-macro"><span class="pill">${r.pasto}</span>${r.preworkout ? `<span class="pill">pre-workout</span>` : ""}${r.tempo ? `<span>${r.tempo}′</span>` : ""}
       <span>1 ${esc(o.pezzo || "porzione")}: <b>${uno.kcal}</b> kcal</span><span>P ${uno.proteine}g</span><span>C ${uno.carboidrati}g</span><span>G ${uno.grassi}g</span>
       ${barraMacroHTML(uno)}</div>
-    ${quantitaPastoHTML(r)}
-    <h4>Ingredienti <span class="hint-inline">— per ${n} ${esc(plurale(o.pezzo || "porzione"))}</span></h4>
-    <ul class="r-ing">${o.ingredienti.map((i, idx) => `<li class="${i.base ? "ing-var" : ""}">${esc(i.nome)} — <strong>${i.unita === "q.b." ? "q.b." : `${String(i.qta).replace(".", ",")} ${i.unita}`}</strong>${["cucchiaio", "cucchiaino"].includes(i.unita) ? ` <span class="crudo">(${Math.round(grammiIng(i))} g)</span>` : ""}${varBtnHTML(r.nome, i, idx)}<div class="var-lista" id="var-${idx}" hidden></div></li>`).join("")}</ul>
+    ${dosiTestaHTML(r)}
+    <ul class="r-ing">${dosiListaHTML(r, dosiK(r))}</ul>
     ${suggerimentiLeggeriHTML(r)}
     ${o.passaggi && o.passaggi.length ? `<h4>Procedimento</h4><ol class="r-steps">${o.passaggi.map(p => `<li>${esc(p)}</li>`).join("")}</ol>` : ""}
     <div class="r-azioni">
@@ -1826,9 +1911,8 @@ function ricettaDetailHTML(r, editable) {
   return `
     <h3 class="modal-title">${esc(nomeConPezzi(r))}</h3>
     <div class="r-macro" id="r-macro">${macroPillsHTML(r)}</div>
-    ${!editable ? quantitaPastoHTML(r) : ""}
-    <h4>Ingredienti${editable ? '' : ""}</h4>
-    <ul class="r-ing">${r.ingredienti.map((i, idx) => ingredienteHTML(i, idx, editable, !editable && !r.adattato ? r.nome : "")).join("")}</ul>
+    ${editable ? "<h4>Ingredienti</h4>" : dosiTestaHTML(r)}
+    <ul class="r-ing">${editable ? r.ingredienti.map((i, idx) => ingredienteHTML(i, idx, editable, "")).join("") : dosiListaHTML(r, dosiK(r))}</ul>
     ${!editable && !r.adattato ? suggerimentiLeggeriHTML(r) : ""}
     ${r.passaggi && r.passaggi.length ? `<h4>Procedimento</h4><ol class="r-steps">${r.passaggi.map(p => `<li>${p}</li>`).join("")}</ol>` : ""}
     ${!editable ? `<div class="r-azioni">
@@ -1870,10 +1954,10 @@ function rigaRicettaHTML(r, mancanti) {
   if (mancanti === null) meta = r._orig ? `${r.pasto} · fa ${r._orig.porzioni} ${plurale(r._orig.pezzo || "porzione")}` : `${r.pasto}`;
   else if (mancanti.length === 0) meta = `<span class="ok-txt">✓ hai tutto</span> · ${r.pasto}`;
   else meta = `<span class="manca-txt">manca: ${mancanti.join(", ")}</span>`;
-  const agg = contestoAgg ? (contestoAgg.fatte.has(r.nome)
+  const agg = contestoAgg && !contestoAgg.auto ? (contestoAgg.fatte.has(r.nome)
     ? `<span class="rr-agg fatto" aria-label="Aggiunta">✓</span>`
     : `<button class="rr-agg" data-agg-ricetta="${esc(r.nome)}" aria-label="Aggiungi al diario">＋</button>`) : "";
-  return `<div class="riga-ricetta ${contestoAgg ? "con-agg" : ""}" role="button" tabindex="0" data-ricetta="${slug(r.nome)}" data-nome="${esc(r.nome)}">
+  return `<div class="riga-ricetta ${contestoAgg && !contestoAgg.auto ? "con-agg" : ""}" role="button" tabindex="0" data-ricetta="${slug(r.nome)}" data-nome="${esc(r.nome)}">
     <span class="rr-nome">${r.nome}</span>
     <span class="rr-meta">${meta}</span>
     ${macroRigaRicettaHTML(r)}${agg}
@@ -2054,6 +2138,7 @@ function chiediConferma(titolo, nota, etichettaSi, azione, indietro, verde) {   
 function apriRicetta(nomeOrSlug, daLista) {
   editCtx = null;
   const r = ricette.find(x => x.nome === nomeOrSlug || slug(x.nome) === nomeOrSlug);
+  if (r && (!_dosi || _dosi.nome !== r.nome)) _dosi = null;   // un'altra ricetta riparte dalle sue dosi; tornando dal passo «Quante porzioni?» restano quelle che avevi scelto
   if (r) openModal((daLista ? `<button class="btn-link modal-indietro" data-indietro-lista>‹ Ricette</button>` : "") + ricettaDetailHTML(r, false));
   if (r) _ricettaDaLista = !!daLista;   // dalla lista: freccia per tornarci
 }
@@ -3424,6 +3509,14 @@ document.addEventListener("DOMContentLoaded", () => {
       else if (az.dataset.azione === "ripristina") { const f = document.getElementById("file-backup"); f.value = ""; f.click(); closeModal(); } // prima si apre la scelta del file, poi si chiude il pannello
       return;
     }
+    const dosiB = e.target.closest("[data-dosi]");
+    if (dosiB) { const c = dosiB.closest("[data-dosi-ric]"); if (c) cambiaDosi(c.dataset.dosiRic, +dosiB.dataset.dosi); return; }
+    const passoA = e.target.closest("[data-agg-passo]");
+    if (passoA) { apriPassoPorzioni(passoA.dataset.aggPasso); return; }
+    const passoT = e.target.closest("[data-agg-passo-torna]");
+    if (passoT) { const dl = _ricettaDaLista; _aggQta = null; apriRicetta(passoT.dataset.aggPassoTorna, dl); return; }
+    const passoPz = e.target.closest("[data-agg-pz]");
+    if (passoPz) { aggPassoCambia(+passoPz.dataset.aggPz); return; }
     const aggR = e.target.closest("[data-agg-ricetta]");
     if (aggR) {
       if (typeof aggiungiRicettaAlPasto === "function") aggiungiRicettaAlPasto(aggR.dataset.aggRicetta, aggR.dataset.aggChiudi ? _aggQta : null);   // le quantità modificate valgono solo per il tasto del riepilogo

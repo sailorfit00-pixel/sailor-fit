@@ -25,6 +25,9 @@ function tornaAOggiRiaprendo() {
   if (m && !m.hidden) {
     if (document.body.classList.contains("qz-aperto") || document.body.classList.contains("qz-primo") || m.classList.contains("modal-qz")) return;
     if (typeof profiloModificato === "function" && profiloModificato()) return;
+    // ricettario (elenco, scheda di una ricetta, passo «Quante porzioni?», ricetta che stai scrivendo): è da consultazione mentre cucini,
+    // se il telefono si blocca riaprendo la ritrovi lì
+    if (document.querySelector("#modal-content #lista-ricette, #modal-content [data-agg-passo], #modal-content [data-agg-passo-torna], #modal-content .r-ing, #modal-content .wiz-fondo")) return;
     const c = typeof liberoCtx !== "undefined" ? liberoCtx : null;
     if (c && c.vivo && document.querySelector("#modal-content .lib-corpo, #modal-content [data-pasto-salva]")) {
       const nuovi = (c.items || []).some(x => x.nuovo) || (c.piattiNuovi || []).length;
@@ -2510,7 +2513,9 @@ function aggiungiRicettaAlPasto(nome, mod) {   // mod: le quantità scelte nel r
   const ps = porzioneSuMisura(r, targetResiduoPasto(c.data, c.pasto));
   const g = giornoDiario(c.data);
   const voci = mod && mod.nome === nome ? mod.items.filter(x => +x.qta > 0) : ps.items.map(x => Object.assign({}, x, { qta: qtaPezziInteri(x.nome, unitaDi({ nome: x.nome }), x.qta) })).filter(x => +x.qta > 0);   // le quantità che hai scelto tu, altrimenti quelle su misura
-  const p = { nome: ps.nome, pasto: c.pasto, passaggi: [], ricetta: r.nome, nPezzi: ps.k,
+  const k = mod && mod.nome === nome && mod.k ? mod.k : ps.k;   // le porzioni scelte nel passo «Quante porzioni?»
+  const nomeP = mod && mod.nome === nome && mod.k ? (r._orig || (mod.k !== 1 && typeof ricettaAPezzi === "function") ? nomeRicettaConPezzi(r._orig ? r : ricettaAPezzi(r.nome), k) : r.nome) : ps.nome;
+  const p = { nome: nomeP, pasto: c.pasto, passaggi: [], ricetta: r.nome, nPezzi: k,
     ingredienti: voci.map(x => Object.assign({ nome: x.nome, qta: +x.qta, unita: "g", lock: true, cercato: x.cercato || x.nome }, x.u && x.u !== "g" ? { vis: x.u } : {})) };
   aggiornaMacro(p);
   g.pasti.push(p);

@@ -1863,6 +1863,12 @@ input[type=number] { -moz-appearance: textfield; }
 /* anteprima di una ricetta scelta dalle idee */
 .ant-box { background: var(--card2); border: 1px solid var(--line2); border-radius: var(--r-l); padding: 12px 14px; margin: 6px 0 12px; }
 .ant-cont { display: flex; justify-content: center; margin: 4px 0 12px; }
+/* passo «Quante porzioni?» della scheda ricetta: contatore al centro, come nell'anteprima delle idee */
+.agg-cont { display: flex; justify-content: center; margin: 6px 0 14px; }
+/* scheda ricetta: «Ingredienti» e il contatore delle dosi sulla stessa riga */
+.r-ing-testa { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 18px 0 6px; }
+#modal-content .r-ing-testa h4 { margin: 0; color: var(--lilla); line-height: 1; }   /* viola, e senza il margine dei titoli: sta alla stessa altezza del contatore */
+html[data-tema="chiaro"] #modal-content .r-ing-testa h4 { color: var(--lilla-scuro); }   /* sul bianco il lilla chiaro si legge poco */
 .ant-tot { margin: 0 0 10px; }
 .ant-righe { margin: 6px 0 12px; }   /* niente riquadro grigio: le righe stanno direttamente sul pannello */
 .ant-righe .lib-riga { margin-bottom: 8px; }
@@ -1924,6 +1930,9 @@ button.ant-fit.on { border-style: solid; background: rgba(var(--lilla-rgb),.20);
 .barra-salva.due { flex-wrap: wrap; }
 /* il totale del pasto sopra i pulsanti della barra: sempre visibile */
 .barra-salva .barra-tot { flex: 0 0 100%; justify-content: center; margin: 0 0 10px; }
+/* sempre su 2 righe (sopra le kcal, sotto P C G): con numeri lunghi o corti la barra ha sempre la stessa altezza e il pannello non si sposta */
+.barra-salva .barra-tot { flex-wrap: wrap; row-gap: 3px; }
+.barra-salva .barra-tot .rr-macro { flex: 0 0 100%; justify-content: center; }
 /* pasto già salvato e non ancora cambiato: la barra c'è già, con i pulsanti spenti (al primo + o − si accendono senza far saltare la schermata) */
 .barra-salva button:disabled { opacity: .35; filter: grayscale(1); cursor: default; pointer-events: none; }
 .barra-tot b { color: var(--lilla); }
@@ -2096,11 +2105,12 @@ html[data-tema="chiaro"] .modal-backdrop { background: rgba(15,20,23,.35); }
 .lib-autoc .rec-lista { gap: 6px; }
 /* Pannello del pasto: sempre alto quanto può (come le app di diario alimentare). Se cambia una quantità,
    un consiglio o compare «Salva», il bordo in alto non si muove e le righe non saltano sotto il dito */
-/* il pannello del pasto lascia vedere in alto un pezzo della schermata sotto (circa un terzo) */
-.modal-sheet.foglio-pieno { height: max(380px, calc(100vh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - var(--tabbar-h) - 220px)); height: max(380px, calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - var(--tabbar-h) - 220px)); }
-body.tastiera .modal-sheet.foglio-pieno { height: calc(var(--vv-h, 100vh) - 8px); }
+/* il pannello del pasto arriva fin quasi in cima allo schermo, con e senza tastiera: aprendo o chiudendo la tastiera
+   il bordo in alto resta allo stesso punto (prima saltava di ~210 px a ogni aggiunta). Con la tastiera si accorcia solo dal basso */
+.modal-sheet.foglio-pieno { max-height: none; height: calc(100vh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - var(--tabbar-h) - 8px); height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - var(--tabbar-h) - 8px); }
+body.tastiera .modal-sheet.foglio-pieno { max-height: none; height: calc(var(--vv-h, 100vh) - env(safe-area-inset-top) - 8px); }
 /* con poco dentro, la barra «Salva» sta comunque in fondo al pannello (non a metà) */
-.modal-sheet.foglio-pieno #modal-content { min-height: calc(100% - 22px); display: flex; flex-direction: column; }
+.modal-sheet.foglio-pieno #modal-content { min-height: calc(100% - 18px); display: flex; flex-direction: column; }   /* 18: la barra sta allo stesso punto con poco o tanto dentro (con 22 saltava di 4 px aprendo un alimento) */
 .modal-sheet.foglio-pieno #modal-content > .lib-corpo { flex: 1 0 auto; }
 
 /* ✕ sempre visibile: grip e ✕ stanno in una testata che resta in alto mentre scorri.
