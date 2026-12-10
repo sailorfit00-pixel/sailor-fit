@@ -517,9 +517,15 @@ function versioneAPezzi(orig, k) {
 // Piatti scritti «per N porzioni» senza un pezzo (pollo panato per 4, gnocchi per 4, udon per 3…): sono piatti per una persona,
 // quindi diventano ricette da 1 porzione (dosi ÷ N). Restano «a porzioni» solo torte e cose a pezzi o a fette (banana bread 10 fette, 4 pancake).
 // Per cucinarne di più, la scheda della ricetta ha il contatore delle porzioni (solo per leggere le dosi).
+// Le ricette a pezzi senza il nome del pezzo (es. le tue «Biscotti … per 25»): il pezzo si capisce dal nome, così restano a pezzi e non diventano «1 porzione» (1 biscotto su 25)
+const PEZZI_DAL_NOME = [[/biscott|cookie|frollin/i, "biscotto"], [/\broll|girell/i, "girella"], [/muffin|cupcake/i, "muffin"], [/brownie/i, "brownie"],
+  [/pancake/i, "pancake"], [/crespell|crep/i, "crespella"], [/barrett/i, "barretta"], [/polpett/i, "polpetta"], [/grissin/i, "grissino"], [/tarall/i, "tarallo"],
+  [/quadrat/i, "quadrato"], [/torta|cake|bread|plumcake|ciambell|crostat|focacc|pizza|cheesecake/i, "fetta"]];
+function pezzoDalNome(nome) { const t = PEZZI_DAL_NOME.find(([re]) => re.test(nome || "")); return t ? t[1] : ""; }
 function aUnaPorzione(r) {
   const n = +r.porzioni || 1;
   if (n <= 1 || (r.pezzo && r.pezzo !== "porzione") || !Array.isArray(r.ingredienti)) return r;
+  if (r.custom && !r.pezzo) { const pz = pezzoDalNome(r.nome); if (pz) return Object.assign({}, r, { pezzo: pz }); }   // le tue ricette di biscotti, girelle, torte…: restano a pezzi (quelle di base hanno già il loro pezzo)
   const div = (q, u) => { const v = (+q || 0) / n; return ["g", "ml"].includes(u) ? (v >= 10 ? Math.round(v) : Math.round(v * 10) / 10) : Math.round(v * 100) / 100; };
   const c = clone(r);
   c.ingredienti = c.ingredienti.map(i => {
@@ -1079,9 +1085,10 @@ function suggerimentiLeggeriHTML(r) {
   const o = r._orig || r, s = suggerimentiLeggeri(o), n = aPezzi(o) ? o.porzioni : 1;
   if (!s.length) return "";
   const tot = s.reduce((x, y) => x + y.risparmio, 0), per = x => n > 1 ? `${Math.round(x / n)} kcal a ${esc(o.pezzo || "porzione")}` : `${x} kcal`;
-  return `<details class="sugg-leggera"><summary>💡 Stesso piatto, meno kcal <em>−${per(tot)}</em></summary>
-    ${s.map(x => `<button class="sugg-riga" data-var-scegli="${esc(r.nome)}" data-var-idx="${x.idx}" data-var-nome="${esc(x.a)}"><span>${esc(x.da)} → <b>${esc(x.a)}</b></span><em>−${per(x.risparmio)}</em></button>`).join("")}
-    ${s.length > 1 ? `<button class="btn-link" data-var-tutte="${esc(r.nome)}" data-var-lista="${esc(JSON.stringify(s.map(x => [x.da, x.a])))}">Applica tutte</button>` : ""}</details>`;
+  // come i «Consigli furbi»: titolo e ogni cambio in un riquadro tratteggiato lilla, che si tocca per applicarlo
+  return `<div class="furbi sugg-leggera-furbi"><h4>🌙 Stesso piatto, meno calorie</h4>
+    ${s.map(x => `<button class="var-furbo" data-var-scegli="${esc(r.nome)}" data-var-idx="${x.idx}" data-var-nome="${esc(x.a)}">Cambia ${esc(x.da.toLowerCase())} con <b>${esc(x.a.toLowerCase())}</b><em>−${per(x.risparmio)}</em></button>`).join("")}
+    ${s.length > 1 ? `<button class="btn-link sugg-tutte" data-var-tutte="${esc(r.nome)}" data-var-lista="${esc(JSON.stringify(s.map(x => [x.da, x.a])))}">Applica tutte (−${per(tot)})</button>` : ""}</div>`;
 }
 // Tocchi ⇄ accanto a un ingrediente: compare l'elenco delle alternative con la differenza di calorie
 function apriListaVarianti(nomeRic, idx) {
@@ -3468,7 +3475,12 @@ document.addEventListener("DOMContentLoaded", () => {
     if (e.target.closest("[data-spesa-mod-ok]")) { salvaQtaModificata(); return; }
     if (e.target.closest("[data-spesa-mod-reset]")) { if (_spesaMod) impostaQtaSpesa(_spesaMod, ""); _spesaMod = null; renderSpesa(); return; }
     const elim = e.target.closest("[data-elimina]");
-    if (elim) { eliminaRicetta(elim.dataset.elimina); return; }
+    if (elim) {   // prima di eliminare chiede conferma; «Annulla» torna dov'eri (scheda della ricetta o «Modifica ricetta»)
+      const nome = elim.dataset.elimina, daWizard = !!elim.closest(".modal-trash") || !!document.querySelector("#modal-content .wiz-foto"), daLista = _ricettaDaLista;
+      chiediConferma(`Eliminare «${nome}»?`, "La ricetta sparisce dal ricettario.", "Elimina", () => eliminaRicetta(nome),
+        () => { if (daWizard) openModal(wizardHTML()); else apriRicetta(nome, daLista); });
+      return;
+    }
     const mod = e.target.closest("[data-modifica]");
     if (mod) { apriWizardModifica(mod.dataset.modifica); return; }
     const pdel = e.target.closest("[data-peso-del]");

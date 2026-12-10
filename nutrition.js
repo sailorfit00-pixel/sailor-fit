@@ -146,7 +146,7 @@ const ALIMENTI = {
   "Pizza margherita": [255, 10, 33, 9], "Gelato fiordilatte": [218, 4, 27, 10],
   // Per dolci e impasti
   "Farina 00": [340, 11, 72, 1], "Farina integrale": [340, 13, 68, 2.5], "Farina di avena": [380, 13, 66, 7],
-  "Farina di riso": [366, 6, 80, 1.4], "Farina di mandorle": [600, 21, 10, 52], "Fecola di patate": [350, 0.1, 87, 0.1],
+  "Farina di riso": [366, 6, 80, 1.4], "Farina di mandorle": [600, 21, 10, 52], "Farina di cocco": [400, 19, 22, 13], "Fecola di patate": [350, 0.1, 87, 0.1],
   "Lievito per dolci": [53, 0, 28, 0], "Bicarbonato": [0, 0, 0, 0], "Zucchero": [392, 0, 100, 0],
   "Zucchero di canna": [380, 0, 98, 0], "Eritritolo": [0, 0, 0, 0], "Sciroppo d'acero": [260, 0, 67, 0.1],
   "Gocce di cioccolato": [480, 5, 60, 25], "Latte intero": [64, 3.3, 4.8, 3.6],

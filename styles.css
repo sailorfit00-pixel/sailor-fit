@@ -1133,6 +1133,8 @@ body[data-tab="oggi"] #tab-oggi, body[data-tab="settimana"] #tab-settimana, body
 .furbi-riep b { color: var(--text); }
 .furbi .var-furbo { margin-top: 6px; }
 .furbi .var-furbo b { font-weight: 700; }
+.sugg-leggera-furbi .sugg-tutte { display: block; margin: 8px auto 0; font-weight: 600; }
+html[data-tema="chiaro"] .sugg-leggera-furbi .sugg-tutte { color: var(--lilla-scuro); }
 .modal-indietro { display: inline-block; margin: 0 0 6px; padding-left: 0; font-weight: 600; }
 .agg-banner .btn-link[data-agg-torna] { margin-right: 6px; }
 .agg-banner { flex-wrap: wrap; }
