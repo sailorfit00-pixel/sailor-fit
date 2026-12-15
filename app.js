@@ -1802,7 +1802,16 @@ function bottoneAggiungiRicettaHTML(r) {
   if (!contestoAgg || contestoAgg.auto) return "";
   const c = contestoAgg;
   const dove = nomePasto(c.pasto || pastoPerRicetta(r, c.data || dataDiario), c.data || dataDiario);
-  return `<div class="barra-salva"><button class="btn block" data-agg-passo="${esc(r.nome)}">✓ Aggiungi a ${esc(dove)}…</button></div>`;   // fisso in fondo al pannello: apre il passo «Quante porzioni?»
+  return `<div class="barra-salva agg-dosi-barra">${dosiUnaPorzioneHTML(r)}<button class="btn block" data-agg-passo="${esc(r.nome)}">✓ Aggiungi a ${esc(dove)}…</button></div>`;   // fisso in fondo al pannello: apre il passo «Quante porzioni?»
+}
+// le dosi di una porzione già qui, prima di toccare «Aggiungi»: stessa porzione proposta dal passo «Quante porzioni?»
+function dosiUnaPorzioneHTML(r) {
+  let k = 1;
+  try { if (r._orig) { const p = pastoPasso(r); const ps = porzioneSuMisura(r, targetResiduoPasto(p.data, p.pasto)); if (ps.k) k = ps.k; } } catch (e) {}
+  const o = r._orig || r, items = aggItemsPer(r, k);
+  if (!items.length) return "";
+  const dosi = items.map(i => `${esc(String(i.nome).toLowerCase())} <b>${["g", "ml"].includes(i.u) ? String(i.qta).replace(".", ",") : fmtQta(+i.qta)} ${esc(i.u)}</b>`).join(" · ");
+  return `<p class="agg-dosi"><b>${esc(String(etichettaPezzi(o, k)))}</b>: ${dosi}</p>`;
 }
 // Le quantità che finiscono nel pasto (su misura per il tuo obiettivo): si modificano nel riepilogo, prima di aggiungere
 let _aggQta = null;

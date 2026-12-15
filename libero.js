@@ -1702,6 +1702,35 @@ function sistemaNumeriParlati(t) {
     // «150 g di riso 100 g di pollo» (senza virgole, come spesso scrive l'iPhone): ogni quantità con «di» comincia un alimento nuovo
     .replace(/([a-zà-ù])(?:\s+(?:e|ed|poi|anche))*\s+(?=\d+(?:[.,]\d+)?\s*(?:g|gr|grammi|ml|millilitri|cucchiai|cucchiaini|cucchiaio|cucchiaino)\.?\s+(?:di\b|d'))/g, "$1, ");
 }
+// detto senza pause né virgole («tonno cous cous integrale e zucchine»: l'iPhone spesso scrive così) una parte che da sola non dice niente
+// si spezza nei cibi che riconosce: «tonno» + «cous cous integrale». Si spezza solo se tutti i pezzi sono cibi riconosciuti.
+function spezzaSenzaVirgole(parte) {
+  const w = String(parte || "").split(" ").filter(Boolean);
+  if (w.length < 2 || w.length > 8) return null;
+  // un pezzo vale se è un cibo riconosciuto e le sue parole combaciano in gran parte («tonno cous» no: «cous» non è nel tonno)
+  const forte = (s) => {
+    const r = leggiRigaIngrediente(s); if (!credibile(r)) return false;
+    const parole = norm(r.cercato || "").split(/[\s']+/).filter(x => x.length >= 3 && !PAROLE_VUOTE_CIBO.test(x) && !/^\d/.test(x));
+    if (!parole.length) return true;
+    const nomeP = norm(r.nome).split(/[\s'()]+/).filter(Boolean);
+    const tocca = (x) => { const sx = stem(x); return nomeP.some(n => n === x || (sx.length >= 4 && n.startsWith(sx)) || (n.length >= 4 && stem(n).length >= 3 && x.startsWith(stem(n)))); };
+    return parole.filter(tocca).length * 3 >= parole.length * 2;
+  };
+  const memo = new Map();
+  const ricerca = (i) => {   // i gruppi di parole da i in poi, ciascuno un cibo riconosciuto (il più lungo che combacia)
+    if (i === w.length) return [];
+    if (memo.has(i)) return memo.get(i);
+    let res = null;
+    for (let j = w.length; j > i && !res; j--) {
+      if (!forte(w.slice(i, j).join(" "))) continue;
+      const resto = ricerca(j);
+      if (resto) res = [w.slice(i, j).join(" "), ...resto];
+    }
+    memo.set(i, res); return res;
+  };
+  const pezzi = ricerca(0);
+  return pezzi && pezzi.length > 1 ? pezzi : null;
+}
 function righeDaParlato(testo) {
   let t = sistemaNumeriParlati(String(testo || "").toLowerCase().replace(/[’`]/g, "'")).replace(/[’`]/g, "'").replace(/[.!?\n]+/g, ",").replace(/\b(?:e poi|poi|e dopo|dopo|e anche|inoltre)\b/g, ",").replace(RIEMPITIVI_PARLATO, " ").replace(/\bun paio di\b/g, "2").replace(/\bun (?:po'|pochino|pochettino) d(?:i\s*|')/g, "mezza porzione di ").replace(/\s+/g, " ");
   const intera = (x) => { const r = leggiRigaIngrediente(x); if (!r || !r.nome) return false; const a = norm(r.nome), b = norm(r.cercato); return a === b || a.includes(b) || PREFERITI[b] === r.nome; };
@@ -1709,6 +1738,7 @@ function righeDaParlato(testo) {
   const parti = t.split(/[,;+]/).map(s => s.trim()).filter(Boolean)
     .flatMap(x => /\s(e|ed|più|piu)\s/.test(x) && !intera(x) ? x.split(/\s(?:e|ed|più|piu)\s/) : [x])
     .flatMap(x => /\scon\s/.test(x) && !intera(x) ? x.split(/\scon\s+(?:(?:il|lo|la|le|gli|i|una|uno|un|della|dello|delle|del|dei|degli)\s+|l'|un'|dell')?/) : [x])
+    .flatMap(x => credibile(leggiRigaIngrediente(x)) ? [x] : (spezzaSenzaVirgole(x) || [x]))   // «tonno cous cous integrale» senza virgole: tonno + cous cous integrale
     .map(x => x.trim().replace(/^con\s+(?:(?:il|lo|la|le|gli|i|della|dello|delle|del|dei|degli)\s+|l'|dell')?/, "").replace(/^(?:e|ed|di|il|lo|la|le|gli|i)\s+/, "").replace(/^l'/, "").replace(/\s+(?:e|ed)$/, "").trim()).filter(x => x.length >= 2);   // «a pranzo con riso e pollo»: il «con» iniziale non fa parte del cibo
   return parti.map(p => {
     // «un etto di bresaola», «due bicchieri di latte», «un piatto di pasta al pomodoro»
@@ -2801,12 +2831,39 @@ function comandoTogliPorta(testo) {
 
 // «ho pranzato con riso e pollo», «stasera ho cenato con una pizza»: il pasto detto con il verbo
 const pastoDalVerbo = (t) => String(t || "").replace(/\b(?:ho|abbiamo)\s+pranzato\b/gi, "a pranzo").replace(/\b(?:ho|abbiamo)\s+cenato\b/gi, "a cena").replace(/\bpranzato\b/gi, "pranzo").replace(/\bcenato\b/gi, "cena").replace(/\b(?:ho|abbiamo)\s+fatto\s+(colazione|merenda|spuntino)\b/gi, "a $1");
+// «scegli una verdura tra zucchine e pomodorini», «prendi tra pollo o tonno»: non sceglie da solo, mostra le due (o più) scelte e ne tocchi una.
+// Con il pasto aperto la scelta va in quel pasto; altrimenti si chiede in quale pasto.
+const SCEGLI_DETTA = /(?:^|\s)(?:scegli|scegline|scegliere|scegliamo|prendi|prendine|preferisco|preferisci)(?![a-zà-ù])/;
+function comandoScegli(testo) {
+  const t = fraseDetta(testo);
+  if (!SCEGLI_DETTA.test(t)) return false;
+  const m = t.match(/\s(?:tra|fra)\s+(.+)$/);
+  if (!m) return false;
+  const voci = m[1].replace(/[.!?]/g, " ").split(/\s*,\s*|\s+(?:e|ed|o|oppure)\s+/)
+    .map(x => x.trim().replace(ARTICOLI_DETTA, "").trim()).filter(x => x.length >= 2);
+  const cibi = [...new Set(voci.map(x => { const r = leggiRigaIngrediente(x); return credibile(r) ? r.nome : null; }).filter(Boolean))];
+  if (cibi.length < 2) return false;   // non sono cibi che conosco: lo si lascia agli altri comandi
+  const c = liberoCtx, data = c ? c.data : dataDetta(), pasto = c && c.vivo ? c.pasto : pastoDaFrase(testo, data).pasto;
+  const mostra = () => {
+    openModal(`<h3 class="modal-title">Quale preferisci?</h3>
+      <p class="detta-frase">«${esc(String(testo).trim())}»</p>
+      <div class="detta-pasti">${cibi.map((n, i) => `<button class="btn-sec" data-scegli-opt="${i}">${esc(n)}</button>`).join("")}</div>`);
+    document.querySelectorAll("[data-scegli-opt]").forEach(b => b.addEventListener("click", () => {
+      const scelto = cibi[+b.dataset.scegliOpt];
+      closeModal(true);
+      if (pasto) apriPastoConDettato(pasto, scelto, data); else sceltaPastoDettato(scelto, scelto, data, false);
+    }));
+  };
+  esciPoiDettato(mostra);
+  return true;
+}
 function inviaDettato(testo) {
   document.querySelectorAll(".detta-velo").forEach(v => v.remove());   // sicurezza: niente «Ti ascolto…» sopra la scelta del pasto
   testo = pastoDalVerbo(String(testo || "").trim());
   if (!testo) { avviso("Non ho sentito niente: riprova"); return; }
   // l'ordine conta: «quanto mi manca?» è una domanda, non la spesa; «peso 61» prima degli sport («pesi»)
   if (comandoRicetta(testo)) return;   // «consigliami una ricetta per pranzo con il pollo»: prima delle domande («idee…», «cosa preparo…»)
+  if (comandoScegli(testo)) return;   // «scegli una verdura tra zucchine e pomodorini»
   if (comandoDomanda(testo)) return;
   if (comandoPeso(testo)) return;
   if (comandoKcalGiorni(testo)) return;
@@ -3028,6 +3085,7 @@ function micTesto(modo, testo) {
   const t = fraseDetta(testo), domanda = DOMANDA_MANCA.test(t) || DOMANDA_IDEE.test(t);
   if (modo === "pasto" && liberoCtx) {   // dentro un pasto si resta in quel pasto: «a cena…» detto nel pranzo va nel pranzo
     if (modificaPastoAVoce(liberoCtx, testo)) return;   // «togli il pane», «porta il riso a 100 g», «sostituisci…»
+    if (comandoScegli(testo)) return;   // «scegli una verdura tra zucchine e pomodorini» dentro il pasto: si sceglie e si torna qui
     if (eRicettaDetta(t)) { const c0 = { data: liberoCtx.data, pasto: liberoCtx.pasto }; esciPoiDettato(() => { if (!comandoRicetta(testo, c0)) inviaDettato(testo); }); return; }   // «una ricetta con il pollo» detto nel pasto: le ricette per quel pasto
     if (!domanda && SPESA_COMANDO.test(t)) { esciPoiDettato(() => inviaDettato(testo)); return; }   // «aggiungi albumi alla spesa» anche da dentro un pasto (passa da inviaDettato: «apri la lista della spesa» resta un comando per aprirla)
     if (domanda || COMANDO_FUORI_PASTO.test(t)) { esciPoiDettato(() => inviaDettato(testo)); return; }   // «quanto mi manca?», «peso 61,4», «apri l'andamento»…
@@ -3181,13 +3239,21 @@ function micTesto(modo, testo) {
         // dopo una pausa l'iPhone chiude il giro: si riaccende (con un attimo di respiro se si è chiuso subito, così non gira a vuoto)
         const durato = Date.now() - (r._da || 0);
         rec = null;
-        setTimeout(() => {
+        // il riavvio può fallire subito (il telefono non ha ancora chiuso il giro precedente): si riprova due volte, poi si tiene quello già detto
+        const riparti = (tentativi) => {
           if (!stato || stato === "chiudo" || rec) return;
-          try { ascolta(); } catch (x) { finisci(); return; }   // se il telefono non lascia ripartire: si tiene quello già detto
+          try { ascolta(); }
+          catch (x) {
+            segna("x:" + ((x && x.name) || "?"));
+            staccaRec();
+            if (tentativi > 0) { setTimeout(() => riparti(tentativi - 1), 400); return; }
+            finisci(); return;   // se il telefono non lascia ripartire: si tiene quello già detto
+          }
           // il telefono non riaccende il microfono: invece di restare bloccati, si chiude con quello che hai già detto
           clearTimeout(timerGiro);
           timerGiro = setTimeout(() => { if (stato === "ascolto" && !giroAcceso) { segna("bloccato"); if (testoTutto()) fatto(); else finisci(); } }, 2500);
-        }, durato < 400 ? 250 : 0);
+        };
+        setTimeout(() => riparti(2), durato < 400 ? 250 : 0);
         return;
       }
       finisci();
